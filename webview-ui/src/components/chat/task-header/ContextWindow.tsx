@@ -1,9 +1,7 @@
 /** [LAYER: UI] */
-import { VSCodeButton } from "@vscode/webview-ui-toolkit/react"
-import React, { memo, useCallback, useMemo, useState } from "react"
+import React, { memo, useMemo } from "react"
 import { Progress } from "@/components/ui/progress"
 import { formatLargeNumber as formatTokenNumber } from "@/utils/format"
-import CompactTaskButton from "./buttons/CompactTaskButton"
 import { ContextWindowSummary } from "./ContextWindowSummary"
 
 interface ContextWindowProgressProps {
@@ -20,35 +18,11 @@ interface ContextWindowProgressProps {
 const ContextWindow: React.FC<ContextWindowProgressProps> = ({
 	contextWindow = 0,
 	lastApiReqTotalTokens = 0,
-	onSendMessage,
 	tokensIn,
 	tokensOut,
 	cacheWrites,
 	cacheReads,
 }) => {
-	const [confirmationNeeded, setConfirmationNeeded] = useState(false)
-
-	const handleCompactClick = useCallback((e: React.MouseEvent) => {
-		e.preventDefault()
-		e.stopPropagation()
-		setConfirmationNeeded((prev) => !prev)
-	}, [])
-
-	const handleConfirm = useCallback(
-		(e: React.MouseEvent) => {
-			e.preventDefault()
-			e.stopPropagation()
-			onSendMessage?.("/compact", [], [])
-			setConfirmationNeeded(false)
-		},
-		[onSendMessage],
-	)
-
-	const handleCancel = useCallback((e: React.MouseEvent) => {
-		e.preventDefault()
-		e.stopPropagation()
-		setConfirmationNeeded(false)
-	}, [])
 
 	const tokenData = useMemo(() => {
 		if (!contextWindow) {
@@ -103,28 +77,7 @@ const ContextWindow: React.FC<ContextWindowProgressProps> = ({
 						</p>
 					</div>
 				</details>
-
-				<CompactTaskButton onClick={handleCompactClick} />
 			</div>
-
-			{confirmationNeeded ? (
-				<div className="mt-2 px-1 flex flex-col gap-2">
-					<p className="text-[11px] text-muted-foreground m-0">Free up conversation space?</p>
-					<div className="flex flex-col gap-1.5">
-						<VSCodeButton
-							appearance="primary"
-							autoFocus
-							className="text-sm w-full"
-							onClick={handleConfirm}
-							type="button">
-							Yes, shorten chat
-						</VSCodeButton>
-						<VSCodeButton appearance="secondary" className="text-sm w-full" onClick={handleCancel} type="button">
-							Keep as is
-						</VSCodeButton>
-					</div>
-				</div>
-			) : null}
 		</div>
 	)
 }

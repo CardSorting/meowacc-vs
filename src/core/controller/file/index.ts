@@ -4,6 +4,7 @@ import { execFile } from "node:child_process"
 import * as fs from "node:fs/promises"
 import * as path from "node:path"
 import { promisify } from "node:util"
+import { runEnvStringAction } from "@core/controller/rpcHelpers"
 import type { IController } from "@core/controller/types"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
 import { BooleanResponse, Empty, type BooleanRequest, type StringRequest, StringArrays } from "@shared/proto/dietcode/common"
@@ -29,8 +30,7 @@ async function getPrimaryWorkspaceRoot(): Promise<string> {
 }
 
 export async function copyToClipboard(_controller: IController, request: StringRequest): Promise<Empty> {
-	await getHostProvider().hostBridge.envClient.clipboardWriteText(request)
-	return Empty.create({})
+	return runEnvStringAction("clipboardWriteText", request)
 }
 
 export async function openFile(_controller: IController, request: StringRequest): Promise<Empty> {

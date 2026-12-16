@@ -1,5 +1,5 @@
-/** [LAYER: CORE] */
-import { getHostProvider } from "@domain/interfaces/index"
+// [LAYER: CORE]
+import { runEnvStringAction, subscribeControllerStream } from "@core/controller/rpcHelpers"
 import type { IController } from "@core/controller/types"
 import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
 import { Empty, type EmptyRequest, type String as ProtoString, type StringRequest } from "@shared/proto/dietcode/common"
@@ -18,8 +18,7 @@ export async function openUrl(
 	_controller: IController,
 	request: StringRequest,
 ): Promise<Empty> {
-	await getHostProvider().hostBridge.envClient.openExternal(request)
-	return Empty.create({})
+	return runEnvStringAction("openExternal", request)
 }
 
 export async function subscribeToAddToInput(
@@ -29,11 +28,7 @@ export async function subscribeToAddToInput(
 	requestId?: string,
 	context?: RpcContext,
 ): Promise<void> {
-	await controller.addToInputSubscriptions.subscribe(responseStream, undefined, {
-		registry: controller.requestRegistry,
-		requestId,
-		signal: context?.signal,
-	})
+	await subscribeControllerStream(controller, controller.addToInputSubscriptions, responseStream, undefined, requestId, context)
 }
 
 export async function subscribeToMcpButtonClicked(

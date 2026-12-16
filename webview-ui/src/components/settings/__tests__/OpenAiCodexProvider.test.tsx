@@ -55,7 +55,7 @@ describe("Codex account model requests", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		mockState(true)
-		vi.mocked(useApiConfigurationHandlers).mockReturnValue({ handleModeFieldChange } as ReturnType<
+		vi.mocked(useApiConfigurationHandlers).mockReturnValue({ handleModeFieldChange } as unknown as ReturnType<
 			typeof useApiConfigurationHandlers
 		>)
 		vi.mocked(AccountServiceClient.openAiCodexSignOut).mockResolvedValue({})

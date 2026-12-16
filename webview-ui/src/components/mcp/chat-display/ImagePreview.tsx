@@ -2,7 +2,7 @@
 import { StringRequest } from "@shared/proto/dietcode/common"
 import DOMPurify from "dompurify"
 import React from "react"
-import ChatErrorBoundary from "@/components/chat/ChatErrorBoundary"
+import { withUrlPreviewBoundary } from "./utils/withUrlPreviewBoundary"
 import { FileServiceClient, WebServiceClient } from "@/services/grpc-client"
 import { checkIfImageUrl, formatUrlForOpening, getSafeHostname } from "./utils/mcpRichUtil"
 
@@ -308,19 +308,9 @@ class ImagePreview extends React.Component<
 	}
 }
 
-// Create a wrapper component that memoizes the ImagePreview to prevent unnecessary re-renders
-const MemoizedImagePreview = React.memo(
-	(props: ImagePreviewProps) => <ImagePreview {...props} />,
-	(prevProps, nextProps) => prevProps.url === nextProps.url, // Only re-render if URL changes
+const ImagePreviewWithErrorBoundary = withUrlPreviewBoundary(
+	ImagePreview,
+	"Something went wrong displaying this image",
 )
-
-// Wrap the ImagePreview component with an error boundary
-const ImagePreviewWithErrorBoundary: React.FC<ImagePreviewProps> = (props) => {
-	return (
-		<ChatErrorBoundary errorTitle="Something went wrong displaying this image">
-			<MemoizedImagePreview {...props} />
-		</ChatErrorBoundary>
-	)
-}
 
 export default ImagePreviewWithErrorBoundary

@@ -2,8 +2,8 @@
 import { getHostProvider } from "@domain/interfaces/index"
 import * as fs from "node:fs/promises"
 import * as path from "node:path"
+import { makeControllerStreamHandler } from "@core/controller/rpcHelpers"
 import type { IController } from "@core/controller/types"
-import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
 import { Empty, type EmptyRequest, type StringRequest } from "@shared/proto/dietcode/common"
 import {
@@ -16,23 +16,10 @@ import {
 	type UpdateMcpTimeoutRequest,
 } from "@shared/proto/dietcode/mcp"
 
-export async function subscribeToMcpServers(
-	controller: IController,
-	_request: EmptyRequest,
-	responseStream: StreamingResponseHandler<McpServers>,
-	requestId?: string,
-	context?: RpcContext,
-): Promise<void> {
-	await controller.mcpServersSubscriptions.subscribe(
-		responseStream,
-		() => controller.getMcpServers(),
-		{
-			registry: controller.requestRegistry,
-			requestId,
-			signal: context?.signal,
-		},
-	)
-}
+export const subscribeToMcpServers = makeControllerStreamHandler<McpServers>(
+	(controller) => controller.mcpServersSubscriptions,
+	(controller) => () => controller.getMcpServers(),
+)
 
 export async function getLatestMcpServers(controller: IController, _request: Empty): Promise<McpServers> {
 	return controller.getMcpServers()

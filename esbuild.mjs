@@ -1,6 +1,6 @@
-/** [LAYER: INFRASTRUCTURE] */
-import fs from "node:fs"
-import path from "node:path"
+// [LAYER: INFRASTRUCTURE]
+import * as fs from "node:fs"
+import * as path from "node:path"
 import { fileURLToPath } from "node:url"
 import * as esbuild from "esbuild"
 
@@ -11,6 +11,7 @@ const production = process.argv.includes("--production")
 const watch = process.argv.includes("--watch")
 const destDir = "dist"
 
+/** @type {import("esbuild").Plugin} */
 const aliasResolverPlugin = {
 	name: "alias-resolver",
 	setup(build) {
@@ -56,6 +57,7 @@ const aliasResolverPlugin = {
 	},
 }
 
+/** @type {import("esbuild").Plugin} */
 const problemMatcherPlugin = {
 	name: "esbuild-problem-matcher",
 	setup(build) {

@@ -3,8 +3,9 @@ import type { UserOrganization } from "@shared/proto/dietcode/account"
 import { EmptyRequest } from "@shared/proto/dietcode/common"
 import deepEqual from "fast-deep-equal"
 import type React from "react"
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
+import { createContext, useCallback, useEffect, useMemo, useState } from "react"
 import { AccountServiceClient, RuntimeServiceClient } from "@/services/grpc-client"
+import { useRequiredContext } from "./useRequiredContext"
 
 // Define User type (you may need to adjust this based on your actual User type)
 export interface DietCodeUser {
@@ -121,13 +122,8 @@ export const DietCodeAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
 	return <DietCodeAuthContext.Provider value={contextValue}>{children}</DietCodeAuthContext.Provider>
 }
 
-export const useDietCodeAuth = () => {
-	const context = useContext(DietCodeAuthContext)
-	if (context === undefined) {
-		throw new Error("useDietCodeAuth must be used within a DietCodeAuthProvider")
-	}
-	return context
-}
+export const useDietCodeAuth = () =>
+	useRequiredContext(DietCodeAuthContext, "useDietCodeAuth", "DietCodeAuthProvider")
 
 export const useDietCodeSignIn = () => {
 	const [isLoading, setIsLoading] = useState(false)

@@ -1,5 +1,6 @@
 /** [LAYER: CORE] */
 import { resolveExecutionPosture } from "@core/controller/providerMapping"
+import { subscribeControllerStream } from "@core/controller/rpcHelpers"
 import type { IController } from "@core/controller/types"
 import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
 import type { SpiderCheckReport } from "@domain/runtime-types"
@@ -80,11 +81,7 @@ export async function subscribeToRuntimeEvents(
 	requestId?: string,
 	context?: RpcContext,
 ): Promise<void> {
-	await controller.runtimeEventsSubscriptions.subscribe(responseStream, undefined, {
-		registry: controller.requestRegistry,
-		requestId,
-		signal: context?.signal,
-	})
+	await subscribeControllerStream(controller, controller.runtimeEventsSubscriptions, responseStream, undefined, requestId, context)
 }
 
 export async function getRuntimeHealth(

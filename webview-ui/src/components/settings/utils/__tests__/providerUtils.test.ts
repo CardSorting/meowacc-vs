@@ -5,7 +5,7 @@ import { getModeSpecificFields } from "../providerUtils"
 
 describe("provider mode settings", () => {
 	it("preserves distinct saved model selections and capabilities in each mode", () => {
-		const planModelInfo: ModelInfo = { contextWindow: 128000, supportsImages: true }
+		const planModelInfo: ModelInfo = { contextWindow: 128000, supportsImages: true, supportsPromptCache: false }
 		const config: ApiConfiguration = {
 			planModeApiProvider: "openrouter",
 			actModeApiProvider: "opencode",

@@ -29,7 +29,7 @@ describe("API configuration edits", () => {
 		vi.mocked(ModelsServiceClient.updateApiConfigurationPartial).mockImplementation(async (request) => {
 			if (!request.apiConfiguration) throw new Error("Missing configuration")
 			const converted = convertProtoToApiConfiguration(request.apiConfiguration)
-			for (const field of request.updateMask) {
+			for (const field of request.updateMask ?? []) {
 				;(saved as Record<string, unknown>)[field] = (converted as Record<string, unknown>)[field]
 			}
 			return {}

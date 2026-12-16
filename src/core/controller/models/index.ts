@@ -1,6 +1,6 @@
 /** [LAYER: CORE] */
+import { makeControllerStreamHandler } from "@core/controller/rpcHelpers"
 import type { IController } from "@core/controller/types"
-import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
 import { Empty, type EmptyRequest } from "@shared/proto/dietcode/common"
 import type { OpenRouterCompatibleModelInfo, UpdateApiConfigurationPartialRequest } from "@shared/proto/dietcode/models"
 
@@ -11,23 +11,10 @@ export async function refreshOpenRouterModelsRpc(
 	return controller.refreshOpenRouterModels()
 }
 
-export async function subscribeToOpenRouterModels(
-	controller: IController,
-	_request: EmptyRequest,
-	responseStream: StreamingResponseHandler<OpenRouterCompatibleModelInfo>,
-	requestId?: string,
-	context?: RpcContext,
-): Promise<void> {
-	await controller.openRouterModelsSubscriptions.subscribe(
-		responseStream,
-		() => controller.getOpenRouterModels(),
-		{
-			registry: controller.requestRegistry,
-			requestId,
-			signal: context?.signal,
-		},
-	)
-}
+export const subscribeToOpenRouterModels = makeControllerStreamHandler<OpenRouterCompatibleModelInfo>(
+	(controller) => controller.openRouterModelsSubscriptions,
+	(controller) => () => controller.getOpenRouterModels(),
+)
 
 export async function updateApiConfigurationPartial(
 	controller: IController,

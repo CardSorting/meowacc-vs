@@ -15,8 +15,9 @@ import { convertProtoToDietCodeMessage } from "@shared/proto-conversions/dietcod
 import { convertProtoMcpServersToMcpServers } from "@shared/proto-conversions/mcp/mcp-server-conversion"
 import { fromProtobufModels } from "@shared/proto-conversions/models/typeConversion"
 import type React from "react"
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { McpServiceClient, ModelsServiceClient, StateServiceClient, UiServiceClient } from "../services/grpc-client"
+import { useRequiredContext } from "./useRequiredContext"
 
 const EMPTY_TOGGLES: Record<string, boolean> = Object.freeze({})
 
@@ -273,6 +274,14 @@ export const ExtensionStateContextProvider: React.FC<{
 
 							return {
 								...stateData,
+								browserSettings: {
+									...DEFAULT_BROWSER_SETTINGS,
+									...stateData.browserSettings,
+									viewport: {
+										...DEFAULT_BROWSER_SETTINGS.viewport,
+										...stateData.browserSettings?.viewport,
+									},
+								},
 								autoApprovalSettings: shouldUpdateAutoApproval
 									? stateData.autoApprovalSettings
 									: prevState.autoApprovalSettings,
@@ -543,10 +552,5 @@ export const ExtensionStateContextProvider: React.FC<{
 	return <ExtensionStateContext.Provider value={contextValue}>{children}</ExtensionStateContext.Provider>
 }
 
-export const useExtensionState = () => {
-	const context = useContext(ExtensionStateContext)
-	if (context === undefined) {
-		throw new Error("useExtensionState must be used within an ExtensionStateContextProvider")
-	}
-	return context
-}
+export const useExtensionState = () =>
+	useRequiredContext(ExtensionStateContext, "useExtensionState", "ExtensionStateContextProvider")

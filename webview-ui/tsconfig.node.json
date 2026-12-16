@@ -15,6 +15,8 @@
 		"isolatedModules": true,
 		"moduleDetection": "force",
 		"noEmit": true,
+		"allowJs": true,
+		"checkJs": true,
 
 		/* Linting */
 		"strict": true,
@@ -23,6 +25,7 @@
 		"noFallthroughCasesInSwitch": true
 	},
 	"include": [
-		"vite.config.ts"
+		"vite.config.ts",
+		"tailwind.config.mjs"
 	]
 }

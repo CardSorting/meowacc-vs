@@ -62,7 +62,23 @@ export async function updateSettings(
 	if (request.optOutOfRemoteConfig !== undefined) patch.optOutOfRemoteConfig = request.optOutOfRemoteConfig
 	if (request.doubleCheckCompletionEnabled !== undefined) patch.doubleCheckCompletionEnabled = request.doubleCheckCompletionEnabled
 	if (request.focusChainSettings !== undefined) patch.focusChainSettings = request.focusChainSettings
-	if (request.browserSettings !== undefined) patch.browserSettings = request.browserSettings
+	if (request.browserSettings !== undefined) {
+		const existing = controller.storage.globalState.get<Record<string, unknown>>("browserSettings") ?? {}
+		const existingViewport = (existing.viewport as { width?: number; height?: number } | undefined) ?? {}
+		const merged: Record<string, unknown> = {
+			...existing,
+			viewport: {
+				width: existingViewport.width ?? 900,
+				height: existingViewport.height ?? 600,
+			},
+		}
+		for (const [key, value] of Object.entries(request.browserSettings)) {
+			if (value !== undefined) {
+				merged[key] = value
+			}
+		}
+		patch.browserSettings = merged
+	}
 	if (request.agentSwarmEnabled !== undefined) patch.agentSwarmEnabled = request.agentSwarmEnabled
 
 	if (request.apiConfiguration) {

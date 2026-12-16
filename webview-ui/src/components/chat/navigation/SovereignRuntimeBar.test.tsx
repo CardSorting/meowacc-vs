@@ -1,6 +1,7 @@
 /** [LAYER: UI] */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { RuntimeEventMessage } from "@shared/proto/dietcode/runtime"
 import { RuntimeServiceClient } from "@/services/grpc-client"
 import { SovereignRuntimeBar } from "./SovereignRuntimeBar"
 
@@ -10,7 +11,7 @@ describe("SovereignRuntimeBar", () => {
 	})
 
 	it("hydrates runtime health, cycles posture, triggers undo, omits compact/spider/studio buttons, and syncs live push events", async () => {
-		let eventHandler: ((ev: { eventType: string; payloadJson: string }) => void) | undefined
+		let eventHandler: ((ev: RuntimeEventMessage) => void) | undefined
 
 		vi.spyOn(RuntimeServiceClient, "getRuntimeHealth").mockResolvedValue({
 			ok: true,
@@ -39,6 +40,7 @@ describe("SovereignRuntimeBar", () => {
 		expect(screen.queryByTestId("runtime-compact-btn")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("runtime-spider-btn")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("runtime-studio-btn")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("runtime-telemetry-pill")).not.toBeInTheDocument()
 
 		fireEvent.click(screen.getByTestId("runtime-posture-btn"))
 		await waitFor(() => {
@@ -53,13 +55,13 @@ describe("SovereignRuntimeBar", () => {
 		})
 
 		act(() => {
-			eventHandler?.({ eventType: "posture.changed", payloadJson: JSON.stringify({ posture: "full_access" }) })
+			eventHandler?.(RuntimeEventMessage.create({ eventType: "posture.changed", payloadJson: JSON.stringify({ posture: "full_access" }) }))
 		})
 
 		expect(screen.getByTestId("runtime-posture-btn")).toHaveTextContent("Full Access")
 
 		act(() => {
-			eventHandler?.({ eventType: "runtime.exited", payloadJson: "{}" })
+			eventHandler?.(RuntimeEventMessage.create({ eventType: "runtime.exited", payloadJson: "{}" }))
 		})
 		expect(screen.getByTestId("runtime-reconnect-btn")).toBeInTheDocument()
 
@@ -72,8 +74,8 @@ describe("SovereignRuntimeBar", () => {
 
 		const cancelAllSpy = vi.spyOn(RuntimeServiceClient, "cancelAllTasks").mockResolvedValue({ ok: true, json: "{}" })
 		act(() => {
-			eventHandler?.({ eventType: "run.state", payloadJson: JSON.stringify({ id: "r1", state: "running" }) })
-			eventHandler?.({ eventType: "run.state", payloadJson: JSON.stringify({ id: "r2", state: "queued" }) })
+			eventHandler?.(RuntimeEventMessage.create({ eventType: "run.state", payloadJson: JSON.stringify({ id: "r1", state: "running" }) }))
+			eventHandler?.(RuntimeEventMessage.create({ eventType: "run.state", payloadJson: JSON.stringify({ id: "r2", state: "queued" }) }))
 		})
 		expect(screen.getByTestId("runtime-stop-all-btn")).toHaveTextContent("Stop All (1+1q)")
 		fireEvent.click(screen.getByTestId("runtime-stop-all-btn"))

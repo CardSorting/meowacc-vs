@@ -1,6 +1,6 @@
 /** [LAYER: UI] */
 import { EmptyRequest } from "@shared/proto/dietcode/common"
-import { Activity, OctagonX, RefreshCw, RotateCcw, Shield } from "lucide-react"
+import { OctagonX, RefreshCw, RotateCcw, Shield } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { SovereignStudioTab } from "@/components/sovereign/types"
 import { RuntimeServiceClient } from "@/services/grpc-client"
@@ -30,7 +30,6 @@ export const SovereignRuntimeBar = ({ onToggleStudio }: SovereignRuntimeBarProps
 	const [posture, setPosture] = useState("accept_edits")
 	const [activeRunCount, setActiveRunCount] = useState(0)
 	const [queuedRunCount, setQueuedRunCount] = useState(0)
-	const [telemetryLabel, setTelemetryLabel] = useState<string | null>(null)
 	const [feedback, setFeedback] = useState<string | null>(null)
 	const [busy, setBusy] = useState(false)
 	const isMountedRef = useRef(true)
@@ -123,23 +122,6 @@ export const SovereignRuntimeBar = ({ onToggleStudio }: SovereignRuntimeBarProps
 							}
 							setActiveRunCount(active)
 							setQueuedRunCount(queued)
-						}
-					} catch {
-						// ignore
-					}
-				} else if (ev.eventType === "telemetry.updated") {
-					try {
-						const payload = JSON.parse(ev.payloadJson) as {
-							snapshot?: { narrativeHeadline?: string; compactTimingSummary?: string; lifecyclePhase?: string }
-						}
-						const snap = payload.snapshot
-						if (snap?.lifecyclePhase && snap.lifecyclePhase !== "created") {
-							const text = snap.compactTimingSummary
-								? `${snap.narrativeHeadline ?? snap.lifecyclePhase} · ${snap.compactTimingSummary}`
-								: (snap.narrativeHeadline ?? snap.lifecyclePhase)
-							setTelemetryLabel(text)
-						} else {
-							setTelemetryLabel(null)
 						}
 					} catch {
 						// ignore
@@ -270,17 +252,6 @@ export const SovereignRuntimeBar = ({ onToggleStudio }: SovereignRuntimeBarProps
 					<Shield aria-hidden className="size-3 shrink-0" />
 					<span>{postureLabel}</span>
 				</button>
-				{telemetryLabel && (
-					<button
-						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-accent/20 border-0 text-[10px] text-foreground/85 hover:bg-accent/35 cursor-pointer truncate"
-						data-testid="runtime-telemetry-pill"
-						onClick={() => onToggleStudio?.("telemetry")}
-						title="Open Execution Telemetry"
-						type="button">
-						<Activity aria-hidden className="size-2.5 shrink-0" />
-						<span className="truncate">{telemetryLabel}</span>
-					</button>
-				)}
 				{feedback && (
 					<span className="text-[10px] text-foreground/75 truncate" data-testid="runtime-feedback">
 						{feedback}

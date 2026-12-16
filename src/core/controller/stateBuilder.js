@@ -1,0 +1,203 @@
+/** [LAYER: CORE] */
+import { getHostProvider } from "@domain/interfaces/index";
+import * as path from "node:path";
+import { ExtensionRegistryInfo } from "@plumbing/registry";
+import { DietCodeAsk, DietCodeMessageType, DietCodeSay, DietCodeMessage as ProtoDietCodeMessage, } from "@shared/proto/dietcode/ui";
+import { ZERO_KEY_LOCAL_PROVIDERS } from "@domain/runtime-types";
+import { normalizeWebviewProviderId, SECRET_FIELD_KEYS } from "./providerMapping";
+import { listTaskHistoryFromStorage } from "./taskHistory";
+const SAY_TO_PROTO = {
+    task: DietCodeSay.TASK,
+    error: DietCodeSay.ERROR,
+    api_req_started: DietCodeSay.API_REQ_STARTED,
+    api_req_finished: DietCodeSay.API_REQ_FINISHED,
+    text: DietCodeSay.TEXT,
+    reasoning: DietCodeSay.REASONING,
+    completion_result: DietCodeSay.COMPLETION_RESULT_SAY,
+    user_feedback: DietCodeSay.USER_FEEDBACK,
+    command: DietCodeSay.COMMAND_SAY,
+    command_output: DietCodeSay.COMMAND_OUTPUT_SAY,
+    tool: DietCodeSay.TOOL_SAY,
+    info: DietCodeSay.INFO,
+};
+const ASK_TO_PROTO = {
+    followup: DietCodeAsk.FOLLOWUP,
+    plan_mode_respond: DietCodeAsk.PLAN_MODE_RESPOND,
+    command: DietCodeAsk.COMMAND,
+    command_output: DietCodeAsk.COMMAND_OUTPUT,
+    completion_result: DietCodeAsk.COMPLETION_RESULT,
+    tool: DietCodeAsk.TOOL,
+    api_req_failed: DietCodeAsk.API_REQ_FAILED,
+    resume_task: DietCodeAsk.RESUME_TASK,
+    resume_completed_task: DietCodeAsk.RESUME_COMPLETED_TASK,
+};
+export function toProtoDietCodeMessage(msg) {
+    return ProtoDietCodeMessage.create({
+        ts: msg.ts,
+        type: msg.type === "ask" ? DietCodeMessageType.ASK : DietCodeMessageType.SAY,
+        ask: msg.ask ? (ASK_TO_PROTO[msg.ask] ?? DietCodeAsk.FOLLOWUP) : DietCodeAsk.FOLLOWUP,
+        say: msg.say ? (SAY_TO_PROTO[msg.say] ?? DietCodeSay.TEXT) : DietCodeSay.TEXT,
+        text: msg.text ?? "",
+        reasoning: msg.reasoning ?? "",
+        images: msg.images ?? [],
+        files: msg.files ?? [],
+        partial: msg.partial ?? false,
+        lastCheckpointHash: msg.lastCheckpointHash ?? "",
+        commandCompleted: msg.commandCompleted,
+        commandOutput: msg.commandOutput,
+        modelInfo: msg.modelInfo,
+    });
+}
+export async function buildExtensionStateData(input) {
+    const { storage, dietcodeMessages, currentTaskItem } = input;
+    const globalAll = storage.globalState.getAll();
+    const taskHistory = listTaskHistoryFromStorage(storage);
+    const persistedApi = (storage.globalState.get("apiConfiguration") ?? {});
+    const apiConfiguration = { ...persistedApi };
+    if (apiConfiguration.planModeApiProvider !== undefined) {
+        apiConfiguration.planModeApiProvider = normalizeWebviewProviderId(apiConfiguration.planModeApiProvider);
+    }
+    if (apiConfiguration.actModeApiProvider !== undefined) {
+        apiConfiguration.actModeApiProvider = normalizeWebviewProviderId(apiConfiguration.actModeApiProvider);
+    }
+    for (const key of SECRET_FIELD_KEYS) {
+        const val = storage.secrets.get(key);
+        if (val) {
+            apiConfiguration[key] = val;
+        }
+    }
+    let workspaceRoots = [];
+    try {
+        const ws = await getHostProvider().hostBridge.workspaceClient.getWorkspacePaths({});
+        workspaceRoots = (ws.paths ?? []).map((p) => ({
+            path: p,
+            name: path.basename(p) || p,
+            vcs: "git",
+        }));
+    }
+    catch {
+        workspaceRoots = [];
+    }
+    const autoApproval = globalAll.autoApprovalSettings ?? {
+        version: 1,
+        actions: {
+            readFiles: true,
+            readFilesExternally: false,
+            editFiles: false,
+            editFilesExternally: false,
+            executeSafeCommands: true,
+            executeAllCommands: false,
+            useBrowser: false,
+            useMcp: false,
+        },
+        enableNotifications: false,
+    };
+    const rawBrowserSettings = globalAll.browserSettings;
+    const browserSettings = {
+        ...rawBrowserSettings,
+        viewport: {
+            width: rawBrowserSettings?.viewport?.width ?? 900,
+            height: rawBrowserSettings?.viewport?.height ?? 600,
+        },
+    };
+    const focusChainSettings = globalAll.focusChainSettings ?? {
+        enabled: true,
+        remindDietCodeInterval: 6,
+    };
+    const hasStoredSecret = Array.from(SECRET_FIELD_KEYS).some((k) => Boolean(storage.secrets.get(k)));
+    const actProv = String(apiConfiguration.actModeApiProvider ?? "").toLowerCase();
+    const planProv = String(apiConfiguration.planModeApiProvider ?? "").toLowerCase();
+    const hasLocalZeroKey = ZERO_KEY_LOCAL_PROVIDERS.includes(actProv) ||
+        ZERO_KEY_LOCAL_PROVIDERS.includes(planProv);
+    const hasConfiguredProvider = hasStoredSecret ||
+        hasLocalZeroKey ||
+        Boolean(globalAll.openAiCodexIsAuthenticated) ||
+        Boolean(globalAll.meowaccAuthenticated) ||
+        taskHistory.length > 0;
+    const welcomeViewCompleted = globalAll.welcomeViewCompleted !== undefined ? Boolean(globalAll.welcomeViewCompleted) : hasConfiguredProvider;
+    const isNewUser = globalAll.isNewUser !== undefined
+        ? Boolean(globalAll.isNewUser)
+        : !hasConfiguredProvider && taskHistory.length === 0;
+    return {
+        isNewUser,
+        welcomeViewCompleted,
+        telemetryOptIn: Boolean(globalAll.telemetryOptIn ?? false),
+        legalAccepted: Boolean(globalAll.legalAccepted ?? false),
+        apiConfiguration,
+        autoApprovalSettings: autoApproval,
+        browserSettings,
+        preferredLanguage: String(globalAll.preferredLanguage ?? "English"),
+        mode: globalAll.mode === "plan" ? "plan" : "act",
+        dietcodeMessages,
+        currentTaskItem,
+        currentFocusChainChecklist: null,
+        mcpDisplayMode: globalAll.mcpDisplayMode ?? "rich",
+        planActSeparateModelsSetting: Boolean(globalAll.planActSeparateModelsSetting ?? true),
+        enableCheckpointsSetting: Boolean(globalAll.enableCheckpointsSetting ?? true),
+        platform: process.platform,
+        environment: "production",
+        shouldShowAnnouncement: false,
+        taskHistory,
+        shellIntegrationTimeout: Number(globalAll.shellIntegrationTimeout ?? 4000),
+        terminalReuseEnabled: Boolean(globalAll.terminalReuseEnabled ?? true),
+        terminalOutputLineLimit: Number(globalAll.terminalOutputLineLimit ?? 500),
+        maxConsecutiveMistakes: Number(globalAll.maxConsecutiveMistakes ?? 3),
+        defaultTerminalProfile: String(globalAll.defaultTerminalProfile ?? "default"),
+        vscodeTerminalExecutionMode: String(globalAll.vscodeTerminalExecutionMode ?? "vscodeTerminal"),
+        backgroundCommandRunning: false,
+        version: ExtensionRegistryInfo.version,
+        globalDietCodeRulesToggles: globalAll.globalDietCodeRulesToggles ?? {},
+        localDietCodeRulesToggles: globalAll.localDietCodeRulesToggles ?? {},
+        localWorkflowToggles: globalAll.localWorkflowToggles ?? {},
+        globalWorkflowToggles: globalAll.globalWorkflowToggles ?? {},
+        localCursorRulesToggles: globalAll.localCursorRulesToggles ?? {},
+        localWindsurfRulesToggles: globalAll.localWindsurfRulesToggles ?? {},
+        localAgentsRulesToggles: globalAll.localAgentsRulesToggles ?? {},
+        mcpResponsesCollapsed: Boolean(globalAll.mcpResponsesCollapsed ?? false),
+        strictPlanModeEnabled: Boolean(globalAll.strictPlanModeEnabled ?? false),
+        yoloModeToggled: Boolean(globalAll.yoloModeToggled ?? false),
+        customPrompt: typeof globalAll.customPrompt === "string" ? globalAll.customPrompt : undefined,
+        useAutoCondense: Boolean(globalAll.useAutoCondense ?? false),
+        dietcodeWebToolsEnabled: { user: true, featureFlag: false },
+        worktreesEnabled: { user: true, featureFlag: true },
+        focusChainSettings,
+        favoritedModelIds: globalAll.favoritedModelIds ?? [],
+        workspaceRoots,
+        primaryRootIndex: 0,
+        isMultiRootWorkspace: workspaceRoots.length > 1,
+        multiRootSetting: { user: false, featureFlag: false },
+        lastDismissedInfoBannerVersion: Number(globalAll.lastDismissedInfoBannerVersion ?? 0),
+        lastDismissedModelBannerVersion: Number(globalAll.lastDismissedModelBannerVersion ?? 0),
+        lastDismissedCliBannerVersion: Number(globalAll.lastDismissedCliBannerVersion ?? 0),
+        optOutOfRemoteConfig: Boolean(globalAll.optOutOfRemoteConfig ?? false),
+        remoteConfigSettings: {},
+        backgroundEditEnabled: Boolean(globalAll.backgroundEditEnabled ?? false),
+        doubleCheckCompletionEnabled: Boolean(globalAll.doubleCheckCompletionEnabled ?? false),
+        auditCompletionGateEnabled: Boolean(globalAll.auditCompletionGateEnabled ?? false),
+        auditCompletionGateThreshold: Number(globalAll.auditCompletionGateThreshold ?? 50),
+        auditCompletionGateCriticalOnly: Boolean(globalAll.auditCompletionGateCriticalOnly ?? false),
+        auditAdvisoryEscalationEnabled: Boolean(globalAll.auditAdvisoryEscalationEnabled ?? false),
+        auditAdvisoryAutoScrollMode: globalAll.auditAdvisoryAutoScrollMode ?? "critical",
+        auditPlanRegressionGateEnabled: Boolean(globalAll.auditPlanRegressionGateEnabled ?? false),
+        auditToolOutputAdvisoryEnabled: Boolean(globalAll.auditToolOutputAdvisoryEnabled ?? true),
+        agentSwarmEnabled: Boolean(globalAll.agentSwarmEnabled ?? false),
+        agentSwarmCriticalCompletionReviewEnabled: Boolean(globalAll.agentSwarmCriticalCompletionReviewEnabled ?? false),
+        agentSwarmHierarchicalDeferEnabled: Boolean(globalAll.agentSwarmHierarchicalDeferEnabled ?? false),
+        agentSwarmDefaultDeferBoundary: globalAll.agentSwarmDefaultDeferBoundary ??
+            "safe_boundary",
+        agentSwarmAutoDeferOnCompletionReview: Boolean(globalAll.agentSwarmAutoDeferOnCompletionReview ?? true),
+        agentSwarmMaxInitialCompletionReviews: Number(globalAll.agentSwarmMaxInitialCompletionReviews ?? 1),
+        agentSwarmMaxCorrectiveVerificationPasses: Number(globalAll.agentSwarmMaxCorrectiveVerificationPasses ?? 1),
+        agentSwarmLegionEnabled: Boolean(globalAll.agentSwarmLegionEnabled ?? true),
+        agentSwarmLegionStrategy: String(globalAll.agentSwarmLegionStrategy ?? "adaptive"),
+        agentSwarmLegionMaxSpecialists: Number(globalAll.agentSwarmLegionMaxSpecialists ?? 4),
+        globalSkillsToggles: globalAll.globalSkillsToggles ?? {},
+        localSkillsToggles: globalAll.localSkillsToggles ?? {},
+        hooksEnabled: Boolean(globalAll.hooksEnabled ?? false),
+        nativeToolCallSetting: Boolean(globalAll.nativeToolCallSetting ?? false),
+        enableParallelToolCalling: Boolean(globalAll.enableParallelToolCalling ?? false),
+        openAiCodexIsAuthenticated: Boolean(globalAll.openAiCodexIsAuthenticated ?? false),
+        openAiCodexAuthInProgress: Boolean(globalAll.openAiCodexAuthInProgress ?? false),
+    };
+}
+//# sourceMappingURL=stateBuilder.js.map

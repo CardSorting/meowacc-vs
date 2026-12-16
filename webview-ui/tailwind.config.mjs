@@ -1,5 +1,4 @@
-/** [LAYER: UI] */
-/** @type {import('tailwindcss').Config} */
+// [LAYER: UI]
 
 export default {
 	content: {

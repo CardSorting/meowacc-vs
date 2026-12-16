@@ -4,7 +4,7 @@ import { VSCodeButton, VSCodeCheckbox, VSCodeDropdown, VSCodeOption } from "@vsc
 import React, { useCallback, useEffect, useRef, useState } from "react"
 import styled from "styled-components"
 import { VscIcon } from "@/components/ui/vsc-icon"
-import { BROWSER_VIEWPORT_PRESETS } from "@shared/BrowserSettings"
+import { BROWSER_VIEWPORT_PRESETS, DEFAULT_BROWSER_SETTINGS } from "@shared/BrowserSettings"
 import { useExtensionState } from "../../../context/ExtensionStateContext"
 import { BrowserServiceClient } from "../../../services/grpc-client"
 import CollapsibleContent from "../CollapsibleContent"
@@ -49,7 +49,15 @@ const ConnectionStatusIndicator = ({
 }
 
 const BrowserSettingsSection: React.FC<BrowserSettingsSectionProps> = ({ renderSectionHeader }) => {
-	const { browserSettings } = useExtensionState()
+	const { browserSettings: rawBrowserSettings } = useExtensionState()
+	const browserSettings = {
+		...DEFAULT_BROWSER_SETTINGS,
+		...rawBrowserSettings,
+		viewport: {
+			...DEFAULT_BROWSER_SETTINGS.viewport,
+			...rawBrowserSettings?.viewport,
+		},
+	}
 	const [isCheckingConnection, setIsCheckingConnection] = useState(false)
 	const [connectionStatus, setConnectionStatus] = useState<boolean | null>(null)
 	const [relaunchResult, setRelaunchResult] = useState<{ success: boolean; message: string } | null>(null)
@@ -215,7 +223,7 @@ const BrowserSettingsSection: React.FC<BrowserSettingsSectionProps> = ({ renderS
 												typedSize.width === browserSettings.viewport.width &&
 												typedSize.height === browserSettings.viewport.height
 											)
-										})?.[0]
+										})?.[0] ?? "Small Desktop (900x600)"
 									}>
 									{Object.entries(BROWSER_VIEWPORT_PRESETS).map(([name]) => (
 										<VSCodeOption key={name} value={name}>

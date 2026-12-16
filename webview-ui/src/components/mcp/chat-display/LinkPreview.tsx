@@ -2,7 +2,7 @@
 import { StringRequest } from "@shared/proto/dietcode/common"
 import DOMPurify from "dompurify"
 import React from "react"
-import ChatErrorBoundary from "@/components/chat/ChatErrorBoundary"
+import { withUrlPreviewBoundary } from "./utils/withUrlPreviewBoundary"
 import { WebServiceClient } from "@/services/grpc-client"
 import { getSafeHostname, normalizeRelativeUrl } from "./utils/mcpRichUtil"
 
@@ -395,19 +395,9 @@ class LinkPreview extends React.Component<LinkPreviewProps, LinkPreviewState> {
 	}
 }
 
-// Create a wrapper component that memoizes the LinkPreview to prevent unnecessary re-renders
-const MemoizedLinkPreview = React.memo(
-	(props: LinkPreviewProps) => <LinkPreview {...props} />,
-	(prevProps, nextProps) => prevProps.url === nextProps.url, // Only re-render if URL changes
+const LinkPreviewWithErrorBoundary = withUrlPreviewBoundary(
+	LinkPreview,
+	"Something went wrong displaying this link preview",
 )
-
-// Wrap the LinkPreview component with an error boundary
-const LinkPreviewWithErrorBoundary: React.FC<LinkPreviewProps> = (props) => {
-	return (
-		<ChatErrorBoundary errorTitle="Something went wrong displaying this link preview">
-			<MemoizedLinkPreview {...props} />
-		</ChatErrorBoundary>
-	)
-}
 
 export default LinkPreviewWithErrorBoundary

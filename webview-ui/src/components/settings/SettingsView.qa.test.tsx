@@ -162,4 +162,14 @@ describe("SettingsView QA", () => {
 		expect(globalSearch).toHaveAttribute("aria-expanded", "false")
 		expect(screen.queryByTestId("settings-quick-jump-results")).not.toBeInTheDocument()
 	})
+
+	it("renders Browser Settings without crashing when browserSettings or viewport is missing", () => {
+		mockState.state.browserSettings = { disableToolUse: false }
+		renderSettings("browser")
+		expect(screen.getByRole("tabpanel")).toHaveTextContent("Browser Settings")
+
+		mockState.state.browserSettings = undefined
+		renderSettings("browser")
+		expect(screen.getAllByRole("tabpanel")[1]).toHaveTextContent("Browser Settings")
+	})
 })

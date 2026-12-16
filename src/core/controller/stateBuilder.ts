@@ -114,8 +114,13 @@ export async function buildExtensionStateData(input: StateBuilderInput): Promise
 		enableNotifications: false,
 	}
 
-	const browserSettings = (globalAll.browserSettings as ExtensionStateData["browserSettings"] | undefined) ?? {
-		viewport: { width: 900, height: 600 },
+	const rawBrowserSettings = globalAll.browserSettings as Partial<ExtensionStateData["browserSettings"]> | undefined
+	const browserSettings: ExtensionStateData["browserSettings"] = {
+		...rawBrowserSettings,
+		viewport: {
+			width: rawBrowserSettings?.viewport?.width ?? 900,
+			height: rawBrowserSettings?.viewport?.height ?? 600,
+		},
 	}
 
 	const focusChainSettings =

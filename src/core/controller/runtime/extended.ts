@@ -31,13 +31,12 @@ export async function editQueuedTask(
 	return callRuntimeJson(controller, "task.edit", { id: request.taskId, text: request.text }, context?.signal)
 }
 
-export async function removeQueuedTask(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(controller, "task.remove", { id: request.value }, context?.signal)
+function makeStringArgRuntimeHandler(method: string, buildPayload: (value: string) => Record<string, unknown>) {
+	return (controller: IController, request: StringRequest, context?: RpcContext): Promise<RuntimeJsonResponse> =>
+		callRuntimeJson(controller, method, buildPayload(request.value), context?.signal)
 }
+
+export const removeQueuedTask = makeStringArgRuntimeHandler("task.remove", (value) => ({ id: value }))
 
 export async function cancelAllTasks(
 	controller: IController,
@@ -88,18 +87,10 @@ export async function listSwarmHistory(
 	return callRuntimeJson(controller, "agentSwarm.formHistory", {}, context?.signal)
 }
 
-export async function reconcileSwarmFormation(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(
-		controller,
-		"agentSwarm.formReconcile",
-		{ formationId: request.value, id: request.value },
-		context?.signal,
-	)
-}
+export const reconcileSwarmFormation = makeStringArgRuntimeHandler("agentSwarm.formReconcile", (value) => ({
+	formationId: value,
+	id: value,
+}))
 
 export async function updateSwarmSettings(
 	controller: IController,
