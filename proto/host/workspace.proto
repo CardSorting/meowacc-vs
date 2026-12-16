@@ -1,0 +1,42 @@
+// [LAYER: PLUMBING]
+syntax = "proto3";
+
+package host;
+
+// Provides host IDE workspace operations.
+service WorkspaceService {
+  rpc getWorkspacePaths(GetWorkspacePathsRequest) returns (GetWorkspacePathsResponse);
+  rpc saveOpenDocumentIfDirty(SaveOpenDocumentIfDirtyRequest) returns (SaveOpenDocumentIfDirtyResponse);
+  rpc openFolder(OpenFolderRequest) returns (OpenFolderResponse);
+  rpc openSidebarPanel(OpenSidebarPanelRequest) returns (OpenSidebarPanelResponse);
+}
+
+message GetWorkspacePathsRequest {
+  optional string id = 1;
+}
+
+message GetWorkspacePathsResponse {
+  optional string id = 1;
+  repeated string paths = 2;
+}
+
+message SaveOpenDocumentIfDirtyRequest {
+  optional string file_path = 1;
+}
+
+message SaveOpenDocumentIfDirtyResponse {
+  bool was_saved = 1;
+}
+
+message OpenFolderRequest {
+  string path = 1;
+  bool new_window = 2;
+}
+
+message OpenFolderResponse {
+  bool success = 1;
+}
+
+message OpenSidebarPanelRequest {}
+
+message OpenSidebarPanelResponse {}

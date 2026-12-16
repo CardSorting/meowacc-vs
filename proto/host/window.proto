@@ -1,0 +1,93 @@
+// [LAYER: PLUMBING]
+syntax = "proto3";
+
+package host;
+
+// Provides host IDE window and editor operations.
+service WindowService {
+  rpc showMessage(ShowMessageRequest) returns (SelectedResponse);
+  rpc showInputBox(ShowInputBoxRequest) returns (ShowInputBoxResponse);
+  rpc showOpenDialog(ShowOpenDialogRequest) returns (SelectedResources);
+  rpc showSaveDialog(ShowSaveDialogRequest) returns (ShowSaveDialogResponse);
+  rpc openFile(OpenFileRequest) returns (OpenFileResponse);
+  rpc openDiff(OpenDiffRequest) returns (OpenDiffResponse);
+  rpc getActiveEditor(GetActiveEditorRequest) returns (GetActiveEditorResponse);
+  rpc getOpenTabs(GetOpenTabsRequest) returns (GetOpenTabsResponse);
+}
+
+enum ShowMessageType {
+  ERROR = 0;
+  INFORMATION = 1;
+  WARNING = 2;
+}
+
+message ShowMessageRequest {
+  ShowMessageType type = 1;
+  string message = 2;
+  optional ShowMessageRequestOptions options = 3;
+}
+
+message ShowMessageRequestOptions {
+  repeated string items = 1;
+  optional bool modal = 2;
+  optional string detail = 3;
+}
+
+message SelectedResponse {
+  optional string selected_option = 1;
+}
+
+message ShowInputBoxRequest {
+  string title = 1;
+  optional string prompt = 2;
+  optional string value = 3;
+}
+
+message ShowInputBoxResponse {
+  optional string response = 1;
+}
+
+message ShowOpenDialogRequest {
+  optional bool can_select_many = 1;
+  optional string open_label = 2;
+  repeated string file_extensions = 3;
+}
+
+message SelectedResources {
+  repeated string paths = 1;
+}
+
+message ShowSaveDialogRequest {
+  optional string default_path = 1;
+}
+
+message ShowSaveDialogResponse {
+  optional string selected_path = 1;
+}
+
+message OpenFileRequest {
+  string file_path = 1;
+}
+
+message OpenFileResponse {}
+
+message OpenDiffRequest {
+  string title = 1;
+  string content = 2;
+  optional string left_content = 3;
+  optional string language = 4;
+}
+
+message OpenDiffResponse {}
+
+message GetActiveEditorRequest {}
+
+message GetActiveEditorResponse {
+  optional string file_path = 1;
+}
+
+message GetOpenTabsRequest {}
+
+message GetOpenTabsResponse {
+  repeated string paths = 1;
+}

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+out/
+coverage/
+.git/
+.joy/
+.vscode/
+src/shared/proto/
+webview-ui/build/
+webview-ui/dist/
+webview-ui/node_modules/
+webview-ui/src/shared/proto/
+*.vsix
+package-lock.json

@@ -1,0 +1,10 @@
+**
+!dist/extension.js
+!webview-ui/build/**
+!bin/heav3ns-micro
+!bin/heav3ns-micro.exe
+!package.json
+!README.md
+dist/*.map
+dist/.proto-stage/**
+**/*.test.*

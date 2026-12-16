@@ -1,0 +1,32 @@
+{
+	"list": [
+		{
+			"value": "openrouter",
+			"label": "OpenRouter"
+		},
+		{
+			"value": "openai-codex",
+			"label": "OpenAI Codex (ChatGPT subscription)"
+		},
+		{
+			"value": "claude-subscription-directsdk-experimental",
+			"label": "Claude Code (Subscription)"
+		},
+		{
+			"value": "nousResearch",
+			"label": "NousResearch"
+		},
+		{
+			"value": "cline-pass",
+			"label": "Cline Pass"
+		},
+		{
+			"value": "opencode",
+			"label": "OpenCode (Console Login)"
+		},
+		{
+			"value": "cloudflare",
+			"label": "Cloudflare Workers AI"
+		}
+	]
+}

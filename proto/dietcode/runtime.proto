@@ -1,0 +1,215 @@
+// [LAYER: PLUMBING]
+syntax = "proto3";
+
+package dietcode;
+
+import "dietcode/common.proto";
+
+option go_package = "github.com/dietcode/grpc-go/dietcode";
+option java_multiple_files = true;
+option java_package = "bot.dietcode.proto";
+
+// Sovereign runtime RPC bridge exposing all HEAV3NS-MICRO pillars to the Webview & IDE.
+service RuntimeService {
+  rpc getRuntimeHealth(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc getRuntimeSnapshot(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc subscribeToRuntimeEvents(EmptyRequest) returns (stream RuntimeEventMessage);
+  rpc setPosture(SetPostureRequest) returns (RuntimeJsonResponse);
+  rpc stepPosture(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc listProfiles(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc setProfile(StringRequest) returns (RuntimeJsonResponse);
+  rpc listReceipts(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc undoLastTurn(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc previewRequest(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc inspectContext(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc inspectPrompt(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc sideQuery(StringRequest) returns (RuntimeJsonResponse);
+  rpc listMemory(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc readMemory(StringRequest) returns (RuntimeJsonResponse);
+  rpc writeMemory(MemoryWriteRequest) returns (RuntimeJsonResponse);
+  rpc removeMemory(StringRequest) returns (RuntimeJsonResponse);
+  rpc runSpiderCheck(StringArrayRequest) returns (RuntimeJsonResponse);
+  rpc runJoyCommand(JoyCommandRequest) returns (RuntimeJsonResponse);
+  rpc runCiGate(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc getHygieneStatus(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc runHygieneSweep(BooleanRequest) returns (RuntimeJsonResponse);
+  rpc listCheckpoints(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc previewCheckpoint(StringRequest) returns (RuntimeJsonResponse);
+  rpc restoreCheckpoint(StringRequest) returns (RuntimeJsonResponse);
+  rpc flagCheckpoint(CheckpointFlagRequest) returns (RuntimeJsonResponse);
+  rpc discoverProject(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc getProjectStatus(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc startProject(ProjectStartRequest) returns (RuntimeJsonResponse);
+  rpc stopProject(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc configureProject(ProjectConfigureRequest) returns (RuntimeJsonResponse);
+  rpc classifySwarm(StringRequest) returns (RuntimeJsonResponse);
+  rpc runSwarmFormation(SwarmFormationRequest) returns (RuntimeJsonResponse);
+  rpc getSwarmStatus(StringRequest) returns (RuntimeJsonResponse);
+  rpc listProviders(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc discoverProviderModels(DiscoverModelsRequest) returns (RuntimeJsonResponse);
+  rpc getMeowAccSummary(BooleanRequest) returns (RuntimeJsonResponse);
+  rpc getCreditWatch(StringRequest) returns (RuntimeJsonResponse);
+  rpc getHarnessTrends(StringRequest) returns (RuntimeJsonResponse);
+  rpc invokeRawRpc(RawRpcRequest) returns (RuntimeJsonResponse);
+  rpc editQueuedTask(QueuedTaskEditRequest) returns (RuntimeJsonResponse);
+  rpc removeQueuedTask(StringRequest) returns (RuntimeJsonResponse);
+  rpc cancelAllTasks(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc resumeTask(StringRequest) returns (RuntimeJsonResponse);
+  rpc listProjectTasks(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc moveProjectTask(ProjectTaskMoveRequest) returns (RuntimeJsonResponse);
+  rpc listSwarmHistory(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc reconcileSwarmFormation(StringRequest) returns (RuntimeJsonResponse);
+  rpc updateSwarmSettings(RawJsonRequest) returns (RuntimeJsonResponse);
+  rpc getContextHistory(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc configureHygiene(RawJsonRequest) returns (RuntimeJsonResponse);
+  rpc getSoulStatus(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc listCodexAccounts(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc mutateCodexAccount(CodexAccountMutationRequest) returns (RuntimeJsonResponse);
+  rpc setProjectHealing(BooleanRequest) returns (RuntimeJsonResponse);
+  rpc clearProjectOutput(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc listSkillsDag(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc lintSkills(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc getGitBranches(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc stageGitFiles(StringArrayRequest) returns (RuntimeJsonResponse);
+  rpc commitGitChanges(StringRequest) returns (RuntimeJsonResponse);
+  rpc generateCommitMessage(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc getOnboardingStatus(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc completeOnboarding(OnboardingCompleteRequest) returns (RuntimeJsonResponse);
+  rpc signInMeowAcc(MeowAccSignInRequest) returns (RuntimeJsonResponse);
+  rpc getExecutionTelemetry(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc setTelemetryOptIn(BooleanRequest) returns (RuntimeJsonResponse);
+  rpc startMeowAccDeviceFlow(MeowAccDeviceStartRequest) returns (RuntimeJsonResponse);
+  rpc cancelMeowAccDeviceFlow(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc syncMeowAccEntitlement(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc switchMeowAccWorkspace(StringRequest) returns (RuntimeJsonResponse);
+  rpc signOutMeowAcc(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc runComputerAction(RawJsonRequest) returns (RuntimeJsonResponse);
+  rpc runBrowserAction(RawJsonRequest) returns (RuntimeJsonResponse);
+  rpc runSpatialAction(RawJsonRequest) returns (RuntimeJsonResponse);
+  rpc forgeSkill(RawJsonRequest) returns (RuntimeJsonResponse);
+  rpc getSwarmStream(SwarmStreamRequest) returns (RuntimeJsonResponse);
+  rpc setTaskDeferral(TaskDeferralRequest) returns (RuntimeJsonResponse);
+  rpc inspectRuntimeState(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc runFlightTest(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc repairProject(StringRequest) returns (RuntimeJsonResponse);
+  rpc getGitHubStatus(EmptyRequest) returns (RuntimeJsonResponse);
+  rpc runGitRemoteAction(RawJsonRequest) returns (RuntimeJsonResponse);
+}
+
+message RuntimeJsonResponse {
+  bool ok = 1;
+  string json = 2;
+  optional string error = 3;
+}
+
+message RuntimeEventMessage {
+  string event_type = 1;
+  string payload_json = 2;
+  int64 seq = 3;
+}
+
+message SetPostureRequest {
+  string posture = 1;
+}
+
+message MemoryWriteRequest {
+  string key = 1;
+  string content = 2;
+}
+
+message JoyCommandRequest {
+  string command = 1;
+  string params_json = 2;
+}
+
+message CheckpointFlagRequest {
+  string checkpoint_id = 1;
+  bool flagged = 2;
+}
+
+message ProjectStartRequest {
+  string target_id = 1;
+  optional string revision = 2;
+}
+
+message ProjectConfigureRequest {
+  string command = 1;
+  string cwd = 2;
+  optional string preview = 3;
+}
+
+message SwarmFormationRequest {
+  string objective = 1;
+  string params_json = 2;
+}
+
+message DiscoverModelsRequest {
+  string provider = 1;
+  bool refresh = 2;
+}
+
+message RawRpcRequest {
+  string method = 1;
+  string params_json = 2;
+}
+
+message QueuedTaskEditRequest {
+  string task_id = 1;
+  string text = 2;
+}
+
+message ProjectTaskMoveRequest {
+  string task_id = 1;
+  string column = 2;
+  optional int32 index = 3;
+}
+
+message RawJsonRequest {
+  string params_json = 1;
+}
+
+message CodexAccountMutationRequest {
+  string action = 1;
+  optional string account = 2;
+  optional string label = 3;
+  optional bool enabled = 4;
+}
+
+message OnboardingCompleteRequest {
+  string provider = 1;
+  optional string model = 2;
+  optional string api_key = 3;
+  optional string base_url = 4;
+  optional string posture = 5;
+  bool accept_terms = 6;
+  bool accept_privacy = 7;
+  bool accept_telemetry = 8;
+  bool skipped = 9;
+}
+
+message MeowAccSignInRequest {
+  string mode = 1;
+  optional string email = 2;
+  optional string password = 3;
+  optional string display_name = 4;
+  optional string workspace_name = 5;
+  optional string tier = 6;
+  optional string endpoint = 7;
+  bool accept_terms = 8;
+  bool accept_privacy = 9;
+  bool accept_telemetry = 10;
+}
+
+message MeowAccDeviceStartRequest {
+  optional string endpoint = 1;
+  optional string provider = 2;
+}
+
+message SwarmStreamRequest {
+  string formation_id = 1;
+  string specialist_id = 2;
+}
+
+message TaskDeferralRequest {
+  optional bool enabled = 1;
+}

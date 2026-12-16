@@ -1,0 +1,39 @@
+{
+	"compilerOptions": {
+		"target": "ES2022",
+		"module": "ESNext",
+		"moduleResolution": "Bundler",
+		"lib": ["ES2022", "DOM"],
+		"strict": true,
+		"esModuleInterop": true,
+		"forceConsistentCasingInFileNames": true,
+		"isolatedModules": true,
+		"noFallthroughCasesInSwitch": true,
+		"noImplicitOverride": true,
+		"noImplicitReturns": true,
+		"noUncheckedIndexedAccess": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"resolveJsonModule": true,
+		"skipLibCheck": true,
+		"sourceMap": true,
+		"rootDir": ".",
+		"paths": {
+			"@plumbing/*": ["./src/plumbing/*"],
+			"@domain/*": ["./src/domain/*"],
+			"@infrastructure/*": ["./src/infrastructure/*"],
+			"@core/*": ["./src/core/*"],
+			"@ui/*": ["./src/ui/*"],
+			"@testing/*": ["./src/testing/*"],
+			"@generated/*": ["./src/generated/*"],
+			"@shared/proto/*": ["./src/shared/proto/*"],
+			"@shared/*": ["./webview-ui/src/shared/*"],
+			"@/*": ["./webview-ui/src/*"],
+			"@components/*": ["./webview-ui/src/components/*"],
+			"@context/*": ["./webview-ui/src/context/*"],
+			"@utils/*": ["./webview-ui/src/utils/*"]
+		}
+	},
+	"include": ["src/**/*"],
+	"exclude": ["node_modules", "dist"]
+}

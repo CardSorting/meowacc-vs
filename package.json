@@ -1,0 +1,355 @@
+{
+	"name": "meowacc-vs",
+	"displayName": "MEOWACC VS",
+	"publisher": "meowacc",
+	"description": "MEOWACC VS Code extension powered by HEAV3NS-MICRO, ProtoBus RPC, HostBridge abstraction, and the LUMI React sidebar.",
+	"version": "0.1.0",
+	"private": true,
+	"license": "Apache-2.0",
+	"engines": {
+		"vscode": "^1.95.0",
+		"node": ">=20.0.0"
+	},
+	"categories": [
+		"AI",
+		"Other"
+	],
+	"activationEvents": [],
+	"main": "./dist/extension.js",
+	"contributes": {
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "meowacc-ActivityBar",
+					"title": "MEOWACC",
+					"icon": "$(sparkle)"
+				}
+			]
+		},
+		"views": {
+			"meowacc-ActivityBar": [
+				{
+					"type": "webview",
+					"id": "meowacc.SidebarProvider",
+					"name": "MEOWACC"
+				}
+			]
+		},
+		"commands": [
+			{
+				"command": "meowacc.openSidebar",
+				"title": "Open Sidebar",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.plusButtonClicked",
+				"title": "New Chat",
+				"icon": "$(add)",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.historyButtonClicked",
+				"title": "History",
+				"icon": "$(history)",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.mcpButtonClicked",
+				"title": "MCP Servers",
+				"icon": "$(server)",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.worktreesButtonClicked",
+				"title": "Worktrees",
+				"icon": "$(git-branch)",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.accountButtonClicked",
+				"title": "Account",
+				"icon": "$(account)",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.settingsButtonClicked",
+				"title": "Settings",
+				"icon": "$(gear)",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.addToChat",
+				"title": "Add Selection to Chat",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.resetState",
+				"title": "Reset State",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.cyclePosture",
+				"title": "Cycle Execution Posture",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.undoLastTurn",
+				"title": "Undo Last Turn",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.runSpiderCheck",
+				"title": "Run Spider / MEOW-JOY Check",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.runDoctor",
+				"title": "Run Runtime Doctor",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.runHygieneSweep",
+				"title": "Run Workspace Hygiene Sweep",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.inspectContext",
+				"title": "Inspect Runtime Context",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.sideQuery",
+				"title": "Ask Side Query",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.startProject",
+				"title": "Start Project Runner",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.stopProject",
+				"title": "Stop Project Runner",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.showTurnReceipts",
+				"title": "Show Turn Receipts",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.signInMeowAcc",
+				"title": "Sign In to MEOWACC Cloud",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.restartRuntime",
+				"title": "Restart Runtime",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.openStudio",
+				"title": "Open Sovereign Studio",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.switchProfile",
+				"title": "Switch Agent Profile",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.manageCheckpoints",
+				"title": "Manage Checkpoints (REWIND)",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.runSwarmFormation",
+				"title": "Launch Synthetic Swarm Formation",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.runCiGate",
+				"title": "Run JOY CI Gate",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.generateCommitMessage",
+				"title": "Generate Commit Message",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.openOnboarding",
+				"title": "Open Sovereign Onboarding",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.showTelemetry",
+				"title": "Show Execution Telemetry",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.joyCheckWorkspace",
+				"title": "MEOW-JOY: Check Workspace",
+				"category": "MEOW-JOY"
+			},
+			{
+				"command": "meowacc.joyHealWorkspace",
+				"title": "MEOW-JOY: Heal Headers & Rot",
+				"category": "MEOW-JOY"
+			},
+			{
+				"command": "meowacc.joyTrustScan",
+				"title": "MEOW-JOY: Run Trust Scan",
+				"category": "MEOW-JOY"
+			},
+			{
+				"command": "meowacc.joyExplainCode",
+				"title": "MEOW-JOY: Explain Rule Code",
+				"category": "MEOW-JOY"
+			},
+			{
+				"command": "meowacc.joyInitWorkspace",
+				"title": "MEOW-JOY: Initialize Workspace",
+				"category": "MEOW-JOY"
+			},
+			{
+				"command": "meowacc.showJoyStudio",
+				"title": "MEOW-JOY: Open Studio Tab",
+				"category": "MEOW-JOY"
+			},
+			{
+				"command": "meowacc.openAutomationStudio",
+				"title": "Open Automation & Computer Use Studio",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.runFlightTest",
+				"title": "Run Agent Flight Self-Test",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.forgeSkill",
+				"title": "Forge Custom Skill",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.inspectRuntimeState",
+				"title": "Inspect Runtime State Integrity",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.repairProject",
+				"title": "Repair Project with Agent",
+				"category": "MEOWACC"
+			},
+			{
+				"command": "meowacc.publishGitHub",
+				"title": "GitHub Remote Status & Publish",
+				"category": "MEOWACC"
+			}
+		],
+		"menus": {
+			"view/title": [
+				{
+					"command": "meowacc.plusButtonClicked",
+					"when": "view == meowacc.SidebarProvider",
+					"group": "navigation@1"
+				},
+				{
+					"command": "meowacc.historyButtonClicked",
+					"when": "view == meowacc.SidebarProvider",
+					"group": "navigation@2"
+				},
+				{
+					"command": "meowacc.mcpButtonClicked",
+					"when": "view == meowacc.SidebarProvider",
+					"group": "navigation@3"
+				},
+				{
+					"command": "meowacc.worktreesButtonClicked",
+					"when": "view == meowacc.SidebarProvider",
+					"group": "navigation@4"
+				},
+				{
+					"command": "meowacc.accountButtonClicked",
+					"when": "view == meowacc.SidebarProvider",
+					"group": "navigation@5"
+				},
+				{
+					"command": "meowacc.settingsButtonClicked",
+					"when": "view == meowacc.SidebarProvider",
+					"group": "navigation@6"
+				}
+			],
+			"editor/context": [
+				{
+					"command": "meowacc.addToChat",
+					"when": "editorHasSelection",
+					"group": "navigation"
+				},
+				{
+					"command": "meowacc.runSpiderCheck",
+					"when": "editorTextFocus",
+					"group": "navigation"
+				}
+			]
+		},
+		"configuration": {
+			"title": "MEOWACC",
+			"properties": {
+				"meowacc.runtimePath": {
+					"type": "string",
+					"default": "",
+					"description": "Optional path to the heav3ns-micro binary. Leave empty to auto-resolve bundled bin/heav3ns-micro."
+				},
+				"meowacc.runtimeArgs": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"default": [],
+					"description": "Extra CLI arguments passed to heav3ns-micro --stdio."
+				},
+				"meowacc.autoStartRuntime": {
+					"type": "boolean",
+					"default": true,
+					"description": "Automatically start the heav3ns-micro stdio runtime when the sidebar initializes."
+				},
+				"meowacc.joy.checkOnSave": {
+					"type": "boolean",
+					"default": true,
+					"description": "Automatically run scoped MEOW-JOY architectural checks on file save and surface Problems diagnostics."
+				}
+			}
+		}
+	},
+	"scripts": {
+		"protos": "node scripts/build-proto.mjs",
+		"protos:webview": "npm --prefix webview-ui run protos",
+		"check-types": "tsc --noEmit",
+		"build": "npm run protos && npm run check-types && node esbuild.mjs",
+		"build:prod": "npm run protos && npm run check-types && node esbuild.mjs --production && npm run build:webview",
+		"package": "vsce package --no-dependencies --allow-missing-repository",
+		"build:webview": "npm --prefix webview-ui run build",
+		"build:all": "npm run build && npm run build:webview",
+		"watch": "node esbuild.mjs --watch",
+		"test": "vitest run",
+		"test:webview": "npm --prefix webview-ui test",
+		"test:all": "npm test && npm run test:webview",
+		"sync:runtime": "node scripts/sync-runtime.mjs",
+		"clean": "node -e \"import('node:fs').then(fs => { for (const p of ['dist', 'src/generated', 'src/shared/proto', 'webview-ui/build']) fs.rmSync(p, { recursive: true, force: true }); })\""
+	},
+	"dependencies": {
+		"@bufbuild/protobuf": "^2.2.5"
+	},
+	"devDependencies": {
+		"@grpc/grpc-js": "^1.12.0",
+		"@grpc/proto-loader": "^0.7.13",
+		"@types/node": "^22.0.0",
+		"@types/vscode": "^1.95.0",
+		"esbuild": "^0.25.0",
+		"ts-proto": "^2.6.1",
+		"typescript": "^5.7.3",
+		"vitest": "^3.0.5"
+	}
+}

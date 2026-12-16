@@ -1,0 +1,143 @@
+// [LAYER: DOMAIN]
+import type { HostBridgeClientProvider } from "@domain/host-provider-types"
+import type { DietCodeMessage, HistoryItem } from "@domain/messages-dietcode"
+import type { IHeav3nsRuntimeClient } from "@domain/runtime-types"
+
+export interface ChatHistoryStoreOptions {
+	/** Maximum number of recent chat metadata items retained (defaults to 100). */
+	maxHistoryItems?: number
+	/** Maximum total on-disk bytes across all chat shards before favorite-preserving eviction (defaults to 256 MiB). */
+	maxTotalDiskBytes?: number
+	/** Maximum number of transcripts held in RAM LRU cache (defaults to 24). */
+	maxCacheEntries?: number
+	/** Maximum byte budget of transcripts held in RAM LRU cache (defaults to 16 MiB). */
+	maxCacheBytes?: number
+	/** Number of WAL records before automatic sealed-WAL snapshot compaction (defaults to 64). */
+	walCompactionThreshold?: number
+	/** Minimum free disk bytes required before running snapshot compaction (defaults to 64 MiB). */
+	minFreeDiskBytes?: number
+	/** Minimum age in ms before orphaned `.tmp.*`/`.baklink.*` files are swept on startup. */
+	staleTempMinAgeMs?: number
+}
+
+export interface ChatHistoryStoreStats {
+	historyCount: number
+	objectCount: number
+	totalDiskBytes: number
+	maxTotalDiskBytes: number
+	cacheEntries: number
+	cacheBytes: number
+	maxCacheEntries: number
+	maxCacheBytes: number
+	cacheHits: number
+	cacheMisses: number
+	cacheEvictions: number
+	dedupedWrites: number
+	recoveredFromBackup: number
+	singleFlightCoalescedReads: number
+	authoritativeSeq: number
+	walRecords: number
+	compactions: number
+	compactionSkippedLowDisk: number
+	replayedRecords: number
+	externalSyncs: number
+	truncatedTornTailBytes: number
+	corruptWalRecords: number
+	quarantinedFiles: number
+	orphanTempsCleaned: number
+}
+
+export interface PutMessagesResult {
+	storedBytes: number
+	rawBytes: number
+	compressed: boolean
+	deduped: boolean
+	sha256Hex: string
+}
+
+/**
+ * Formal Contractual Sovereignty (`I<ClassName>`) interfaces for the `MEOWACC-VS`
+ * 5-Zone Joyzoning architecture (`SPI-107`).
+ *
+ * Concrete `INFRASTRUCTURE` adapters implement these contracts; `CORE` and `UI`
+ * depend on them instead of coupling across zone boundaries.
+ */
+
+export type LogLevel = "ERROR" | "WARN" | "INFO" | "LOG" | "DEBUG" | "TRACE"
+export type LogSubscriber = (formattedMessage: string, level: LogLevel) => void
+
+export interface ILogger {
+	error(message: string, ...args: unknown[]): void
+	warn(message: string, ...args: unknown[]): void
+	info(message: string, ...args: unknown[]): void
+	log(message: string, ...args: unknown[]): void
+	debug(message: string, ...args: unknown[]): void
+	trace(message: string, ...args: unknown[]): void
+}
+
+export interface IWebviewProvider {
+	readonly clientId: string
+	getWebviewUrl(localPath: string): string
+	getCspSource(): string
+	isVisible(): boolean
+	dispose(): Promise<void>
+}
+
+export interface IHostProvider {
+	readonly hostBridge: HostBridgeClientProvider
+	readonly extensionFsPath: string
+	readonly globalStorageFsPath: string
+	createWebviewProvider(): IWebviewProvider
+	logToChannel(message: string): void
+}
+
+export interface IKeyValueChangeEvent {
+	key: string
+}
+
+export interface IKeyValueStore<TValue = unknown> {
+	get<T = TValue>(key: string): T | undefined
+	get<T = TValue>(key: string, defaultValue: T): T
+	update(key: string, value: TValue | undefined): Promise<void>
+	updateBatch(entries: Record<string, TValue | undefined>): Promise<void>
+	clear(): Promise<void>
+	flush(): Promise<void>
+	keys(): readonly string[]
+	getAll(): Record<string, TValue>
+	onDidChange(listener: (event: IKeyValueChangeEvent) => void): () => void
+}
+
+export interface IChatHistoryStore {
+	readonly rootDir: string
+	readonly objectsDir: string
+	syncFromDisk(): boolean
+	listHistory(): HistoryItem[]
+	getHistoryItem(taskId: string): HistoryItem | undefined
+	hasMessages(taskId: string): boolean
+	getObjectSize(taskId: string): number | undefined
+	getMessages(taskId: string): Promise<DietCodeMessage[] | undefined>
+	putMessages(
+		taskId: string,
+		messages: DietCodeMessage[],
+		options?: { skipWalSizeSync?: boolean },
+	): Promise<PutMessagesResult>
+	upsertHistoryItem(item: HistoryItem): Promise<string[]>
+	toggleFavorite(taskId: string, isFavorited: boolean): Promise<boolean>
+	deleteTasks(taskIds: string[]): Promise<void>
+	clear(): Promise<void>
+	compact(options?: { force?: boolean }): Promise<boolean>
+	flush(): Promise<void>
+	getStats(): ChatHistoryStoreStats
+}
+
+export interface IStorageContext {
+	readonly globalState: IKeyValueStore<unknown>
+	readonly workspaceState: IKeyValueStore<unknown>
+	readonly secrets: IKeyValueStore<string>
+	readonly chatHistory: IChatHistoryStore
+	readonly dataDir: string
+	readonly workspaceStoragePath: string
+	flushAll(): Promise<void>
+}
+
+export type { IHeav3nsRuntimeClient }

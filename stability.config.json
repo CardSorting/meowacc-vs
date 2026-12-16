@@ -1,0 +1,90 @@
+{
+  "version": "1.0.0",
+  "theme": "strict",
+  "scanAgentConfig": true,
+  "layers": {
+    "domain": {
+      "optimalLogicDensity": 0.15,
+      "maxIOEntropy": 0.0,
+      "maxComplexity": 5000,
+      "paths": [
+        "src/domain"
+      ]
+    },
+    "core": {
+      "optimalLogicDensity": 0.05,
+      "maxIOEntropy": 0.0,
+      "maxComplexity": 3000,
+      "paths": [
+        "src/core",
+        "src/generated/protobus"
+      ]
+    },
+    "infrastructure": {
+      "optimalLogicDensity": 0.05,
+      "maxIOEntropy": 1.0,
+      "maxComplexity": 10000,
+      "paths": [
+        "src/infrastructure",
+        "src/generated/hostbridge"
+      ]
+    },
+    "plumbing": {
+      "optimalLogicDensity": 0.0,
+      "maxIOEntropy": 0.0,
+      "maxComplexity": 500,
+      "paths": [
+        "src/plumbing"
+      ]
+    },
+    "ui": {
+      "optimalLogicDensity": 0.0,
+      "maxIOEntropy": 1.0,
+      "maxComplexity": 15000,
+      "paths": [
+        "src/ui",
+        "src/generated/client",
+        "webview-ui/src"
+      ]
+    }
+  },
+  "global": {
+    "maxPathDepth": 6,
+    "maxRelativeImportDepth": 3,
+    "integrityAlertThreshold": 0.7,
+    "fileSizeTiers": {
+      "fatModuleWarning": 800,
+      "tier1Max": 1000,
+      "tier2Max": 1500,
+      "hardSimplicityCap": 2500
+    }
+  },
+  "compositionRoots": [
+    "src/extension.ts",
+    "src/common.ts",
+    "webview-ui/src/main.tsx",
+    "src/testing/harness.ts",
+    "src/__tests__/executionTelemetry.test.ts",
+    "src/__tests__/meowaccSession.test.ts",
+    "src/__tests__/walkthroughProjection.test.ts",
+    "src/__tests__/roundtrip.test.ts",
+    "src/__tests__/runtimeIntegration.test.ts",
+    "src/__tests__/runtimeResilience.test.ts",
+    "src/__tests__/securityHardening.test.ts",
+    "src/__tests__/VscodeWebviewProvider.test.ts",
+    "src/__tests__/architectureInvariants.test.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "build",
+    "out",
+    "coverage",
+    ".git",
+    "src/shared/proto",
+    "webview-ui/build",
+    "webview-ui/dist",
+    "webview-ui/node_modules",
+    "webview-ui/src/shared/proto"
+  ]
+}
