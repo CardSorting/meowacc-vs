@@ -1,7 +1,7 @@
 /** [LAYER: UI] */
 import type { DietCodeMessage } from "@shared/ExtensionMessage"
 import type React from "react"
-import { useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import { Virtuoso } from "react-virtuoso"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import type { ChatState, MessageHandlers, ScrollBehavior } from "../../types/chatTypes"
@@ -45,7 +45,17 @@ export const MessagesArea: React.FC<MessagesAreaProps> = ({
 		handleRangeChanged,
 	} = scrollBehavior
 
-	const { expandedRows, inputValue, setPendingQuote } = chatState
+	const { expandedRows, inputValue, setActiveQuote, setPendingQuote, textAreaRef } = chatState
+	const handleQuoteLine = useCallback(
+		(snippet: string) => {
+			setActiveQuote(snippet)
+			setPendingQuote(null)
+			requestAnimationFrame(() => {
+				textAreaRef.current?.focus()
+			})
+		},
+		[setActiveQuote, setPendingQuote, textAreaRef],
+	)
 	const lastVisibleRow = useMemo(() => groupedMessages.at(-1), [groupedMessages])
 	const lastVisibleMessage = useMemo(() => {
 		const lastRow = lastVisibleRow
@@ -163,6 +173,7 @@ export const MessagesArea: React.FC<MessagesAreaProps> = ({
 				inputValue,
 				messageHandlers,
 				false,
+				handleQuoteLine,
 			),
 		[
 			displayedGroupedMessages,
@@ -173,6 +184,7 @@ export const MessagesArea: React.FC<MessagesAreaProps> = ({
 			setPendingQuote,
 			inputValue,
 			messageHandlers,
+			handleQuoteLine,
 		],
 	)
 
@@ -184,8 +196,10 @@ export const MessagesArea: React.FC<MessagesAreaProps> = ({
 						setIsAtBottom(isAtBottom)
 						if (isAtBottom) {
 							disableAutoScrollRef.current = false
+							setShowScrollToBottom(false)
+						} else if (disableAutoScrollRef.current) {
+							setShowScrollToBottom(true)
 						}
-						setShowScrollToBottom(disableAutoScrollRef.current && !isAtBottom)
 					}}
 					atBottomThreshold={10} // trick to make sure virtuoso re-renders when task changes, and we use initialTopMostItemIndex to start at the bottom
 					className="scrollable grow overflow-y-scroll"

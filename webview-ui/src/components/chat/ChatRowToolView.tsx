@@ -26,9 +26,17 @@ interface ChatRowToolViewProps {
 	isExpanded: boolean
 	handleToggle: () => void
 	backgroundEditEnabled?: boolean
+	onQuoteLine?: (snippet: string) => void
 }
 
-export function ChatRowToolView({ tool, message, isExpanded, handleToggle, backgroundEditEnabled }: ChatRowToolViewProps) {
+export function ChatRowToolView({
+	tool,
+	message,
+	isExpanded,
+	handleToggle,
+	backgroundEditEnabled,
+	onQuoteLine,
+}: ChatRowToolViewProps) {
 			const colorMap = {
 				red: "var(--vscode-errorForeground)",
 				yellow: "var(--vscode-editorWarning-foreground)",
@@ -84,6 +92,7 @@ export function ChatRowToolView({ tool, message, isExpanded, handleToggle, backg
 									limited={Boolean(extTool.previewLimited)}
 									linesAdded={extTool.linesAdded}
 									linesRemoved={extTool.linesRemoved}
+									onQuoteLine={onQuoteLine}
 									previewKind={extTool.diff ? "diff" : extTool.previewKind ?? "code"}
 									rowId={`${message.ts}-${extTool.activityId ?? "edit"}`}
 								/>
@@ -126,7 +135,17 @@ export function ChatRowToolView({ tool, message, isExpanded, handleToggle, backg
 							/>
 						</div>
 					)
-				case "newFileCreated":
+				case "newFileCreated": {
+					const extNewTool = tool as DietCodeSayTool & {
+						diff?: string
+						codePreview?: string
+						previewKind?: "diff" | "code" | "draft"
+						isDraftStream?: boolean
+						linesAdded?: number
+						linesRemoved?: number
+						previewLimited?: boolean
+						activityId?: string
+					}
 					return (
 						<div className={message.type === "ask" ? ASK_PANEL_CLASSNAMES : undefined}>
 							<div className={HEADER_CLASSNAMES}>
@@ -134,11 +153,33 @@ export function ChatRowToolView({ tool, message, isExpanded, handleToggle, backg
 								{tool.operationIsLocatedInWorkspace === false &&
 									toolIcon("sign-out", "yellow", -90, "This file is outside of your workspace")}
 								<span className="font-medium">
-									{message.type === "ask" ? APPROVAL.newFile : "I added this file for you."}
+									{message.partial
+										? "Creating this file…"
+										: message.type === "ask"
+											? APPROVAL.newFile
+											: "I added this file for you."}
 								</span>
 							</div>
-							{backgroundEditEnabled && tool.path && tool.content ? (
-								<DiffEditRow patch={tool.content} path={tool.path} startLineNumbers={tool.startLineNumbers} />
+							{extNewTool.diff || extNewTool.codePreview ? (
+								<StreamingDiffCard
+									diffText={extNewTool.diff ?? extNewTool.codePreview ?? ""}
+									filePath={tool.path}
+									isDraftStream={Boolean(extNewTool.isDraftStream)}
+									isLive={Boolean(message.partial)}
+									limited={Boolean(extNewTool.previewLimited)}
+									linesAdded={extNewTool.linesAdded}
+									linesRemoved={extNewTool.linesRemoved}
+									onQuoteLine={onQuoteLine}
+									previewKind={extNewTool.diff ? "diff" : extNewTool.previewKind ?? "code"}
+									rowId={`${message.ts}-${extNewTool.activityId ?? "create"}`}
+								/>
+							) : backgroundEditEnabled && tool.path && tool.content ? (
+								<DiffEditRow
+									isLoading={message.partial}
+									patch={tool.content}
+									path={tool.path}
+									startLineNumbers={tool.startLineNumbers}
+								/>
 							) : (
 								<CodeAccordian
 									code={tool.content!}
@@ -150,6 +191,7 @@ export function ChatRowToolView({ tool, message, isExpanded, handleToggle, backg
 							)}
 						</div>
 					)
+				}
 				case "readFile":
 					const isImage = isImageFile(tool.path || "")
 					return (

@@ -3,7 +3,7 @@
 	"displayName": "MEOWACC VS",
 	"publisher": "meowacc",
 	"description": "MEOWACC VS Code extension powered by HEAV3NS-MICRO, ProtoBus RPC, HostBridge abstraction, and the LUMI React sidebar.",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"private": true,
 	"license": "Apache-2.0",
 	"engines": {

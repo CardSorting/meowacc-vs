@@ -30,7 +30,7 @@ function isApiRequestInProgress(message: DietCodeMessage): boolean {
  * True when the user can send mid-stream steering feedback (no blocking ask).
  * Mirrors Cursor-style "message while agent works" ergonomics.
  */
-function canSendSteeringMessage(messages: DietCodeMessage[], dietcodeAsk?: DietCodeMessage["ask"] | null): boolean {
+export function canSendSteeringMessage(messages: DietCodeMessage[], dietcodeAsk?: DietCodeMessage["ask"] | null): boolean {
 	if (dietcodeAsk) {
 		return false
 	}

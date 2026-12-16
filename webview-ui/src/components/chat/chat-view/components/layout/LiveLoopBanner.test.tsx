@@ -1,0 +1,81 @@
+/** [LAYER: UI] */
+import type { DietCodeMessage } from "@shared/ExtensionMessage"
+import { fireEvent, render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+import { deriveLiveLoopState, LiveLoopBanner } from "./LiveLoopBanner"
+
+describe("LiveLoopBanner", () => {
+	it("derives live editing state with diff stats and steering enabled", () => {
+		const messages: DietCodeMessage[] = [
+			{ ts: 1000, type: "say", say: "task", text: "Fix parser" },
+			{
+				ts: 2000,
+				type: "say",
+				say: "tool",
+				partial: true,
+				text: JSON.stringify({
+					tool: "editedExistingFile",
+					path: "src/worker.ts",
+					diff: "--- a/src/worker.ts\n+++ b/src/worker.ts\n@@ -1,1 +1,2 @@\n-old\n+new1\n+new2",
+				}),
+			},
+		]
+
+		const state = deriveLiveLoopState(messages, undefined)
+		expect(state.phase).toBe("editing")
+		expect(state.isActive).toBe(true)
+		expect(state.canSteer).toBe(true)
+		expect(state.label).toBe("Editing")
+		expect(state.detail).toBe("src/worker.ts")
+		expect(state.linesAdded).toBe(2)
+		expect(state.linesRemoved).toBe(1)
+	})
+
+	it("returns idle for completed tasks and user-cancelled requests", () => {
+		const completed: DietCodeMessage[] = [
+			{ ts: 1, type: "say", say: "task", text: "Hello" },
+			{ ts: 2, type: "say", say: "completion_result", text: "Done", partial: false },
+		]
+		expect(deriveLiveLoopState(completed, undefined).isActive).toBe(false)
+
+		const cancelled: DietCodeMessage[] = [
+			{ ts: 1, type: "say", say: "task", text: "Hello" },
+			{ ts: 2, type: "say", say: "api_req_started", text: JSON.stringify({ cancelReason: "user_cancelled" }) },
+		]
+		expect(deriveLiveLoopState(cancelled, undefined).isActive).toBe(false)
+	})
+
+	it("renders live phase, Steer CTA, and Stop button and invokes callbacks", () => {
+		const onFocusSteer = vi.fn()
+		const onStop = vi.fn()
+		const state = deriveLiveLoopState(
+			[
+				{ ts: 1000, type: "say", say: "task", text: "Audit stream" },
+				{ ts: 2000, type: "say", say: "reasoning", partial: true, text: "Comparing hunk boundaries" },
+			],
+			undefined,
+		)
+
+		render(<LiveLoopBanner onFocusSteer={onFocusSteer} onStop={onStop} state={state} />)
+
+		expect(screen.getByTestId("live-loop-phase")).toHaveTextContent("Thinking")
+		expect(screen.getByTestId("live-loop-detail")).toHaveTextContent("Comparing hunk boundaries")
+
+		fireEvent.click(screen.getByTestId("live-loop-steer-btn"))
+		expect(onFocusSteer).toHaveBeenCalledTimes(1)
+
+		fireEvent.click(screen.getByTestId("live-loop-stop-btn"))
+		expect(onStop).toHaveBeenCalledTimes(1)
+	})
+
+	it("renders awaiting_user state without Stop button when waiting on approval", () => {
+		const state = deriveLiveLoopState([{ ts: 1, type: "ask", ask: "tool", text: "{}" }], "tool")
+		expect(state.phase).toBe("awaiting_user")
+		expect(state.canSteer).toBe(false)
+
+		render(<LiveLoopBanner onFocusSteer={vi.fn()} onStop={vi.fn()} state={state} />)
+		expect(screen.getByTestId("live-loop-phase")).toHaveTextContent("Your turn")
+		expect(screen.queryByTestId("live-loop-stop-btn")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("live-loop-steer-btn")).not.toBeInTheDocument()
+	})
+})

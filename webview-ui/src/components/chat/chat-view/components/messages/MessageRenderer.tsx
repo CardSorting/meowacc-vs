@@ -19,6 +19,7 @@ interface MessageRendererProps {
 	onToggleExpand: (ts: number) => void
 	onHeightChange: (isTaller: boolean) => void
 	onPendingQuoteChange: (quote: string | null) => void
+	onQuoteLine?: (snippet: string) => void
 	inputValue: string
 	messageHandlers: MessageHandlers
 	footerActive: boolean
@@ -37,6 +38,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = ({
 	onToggleExpand,
 	onHeightChange,
 	onPendingQuoteChange,
+	onQuoteLine,
 	inputValue,
 	messageHandlers,
 	footerActive,
@@ -116,6 +118,7 @@ export const MessageRenderer: React.FC<MessageRendererProps> = ({
 				mode={mode}
 				onHeightChange={onHeightChange}
 				onPendingQuoteChange={onPendingQuoteChange}
+				onQuoteLine={onQuoteLine}
 				onToggleExpand={onToggleExpand}
 				reasoningContent={reasoningData.reasoning}
 				responseStarted={reasoningData.responseStarted}
@@ -139,6 +142,7 @@ export const createMessageRenderer = (
 	inputValue: string,
 	messageHandlers: MessageHandlers,
 	footerActive: boolean,
+	onQuoteLine?: (snippet: string) => void,
 ) => {
 	return (index: number, messageOrGroup: DietCodeMessage | DietCodeMessage[]) => (
 		<MessageRenderer
@@ -152,6 +156,7 @@ export const createMessageRenderer = (
 			modifiedMessages={modifiedMessages}
 			onHeightChange={onHeightChange}
 			onPendingQuoteChange={onPendingQuoteChange}
+			onQuoteLine={onQuoteLine}
 			onToggleExpand={onToggleExpand}
 		/>
 	)

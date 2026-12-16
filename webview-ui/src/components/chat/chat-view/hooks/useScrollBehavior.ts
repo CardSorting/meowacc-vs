@@ -33,6 +33,7 @@ export function useScrollBehavior(
 	const virtuosoRef = useRef<VirtuosoHandle>(null)
 	const scrollContainerRef = useRef<HTMLDivElement>(null)
 	const disableAutoScrollRef = useRef(false)
+	const prevScrollTopRef = useRef(0)
 
 	// State
 	const [showScrollToBottom, setShowScrollToBottom] = useState(false)
@@ -114,8 +115,16 @@ export function useScrollBehavior(
 		}
 
 		const scrollableElement = findScrollableElement()
+		prevScrollTopRef.current = scrollableElement.scrollTop
 
 		const handleScroll = () => {
+			const currentTop = scrollableElement.scrollTop
+			// Detect upward scroll from ANY input source (scrollbar drag, wheel, touch, PageUp)
+			if (currentTop < prevScrollTopRef.current - 2) {
+				disableAutoScrollRef.current = true
+				setShowScrollToBottom(true)
+			}
+			prevScrollTopRef.current = currentTop
 			checkScrolledPastUserMessage()
 		}
 
@@ -280,19 +289,23 @@ export function useScrollBehavior(
 	useEffect(() => {
 		if (!disableAutoScrollRef.current) {
 			scrollToBottomSmooth()
-			setTimeout(() => {
+			const t1 = setTimeout(() => {
 				if (!disableAutoScrollRef.current) {
 					scrollToBottomAuto()
 				}
 			}, 40)
-			setTimeout(() => {
+			const t2 = setTimeout(() => {
 				if (!disableAutoScrollRef.current) {
 					scrollToBottomAuto()
 				}
-			}, 70)
-			// return () => clearTimeout(timer) // dont cleanup since if visibleMessages.length changes it cancels.
+			}, 90)
+			return () => {
+				clearTimeout(t1)
+				clearTimeout(t2)
+			}
 		}
-	}, [scrollToBottomSmooth, scrollToBottomAuto])
+		return undefined
+	}, [groupedMessages.length, scrollToBottomSmooth, scrollToBottomAuto])
 
 	useEffect(() => {
 		if (pendingScrollToMessage !== null) {
@@ -312,10 +325,22 @@ export function useScrollBehavior(
 			if (scrollContainerRef.current?.contains(wheelEvent.target as Node)) {
 				// user scrolled up
 				disableAutoScrollRef.current = true
+				setShowScrollToBottom(true)
 			}
 		}
 	}, [])
 	useEvent("wheel", handleWheel, window, { passive: true }) // passive improves scrolling performance
+
+	const handleTouchStart = useCallback((event: Event) => {
+		const target = event.target as Node | null
+		if (target && scrollContainerRef.current?.contains(target)) {
+			// Allow Virtuoso atBottomStateChange to detect intentional scroll-up on touch/trackpad
+			if (!isAtBottom) {
+				disableAutoScrollRef.current = true
+			}
+		}
+	}, [isAtBottom])
+	useEvent("touchstart", handleTouchStart, window, { passive: true })
 
 	return {
 		virtuosoRef,

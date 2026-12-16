@@ -1,10 +1,10 @@
 /** [LAYER: UI] */
 import { StringRequest } from "@shared/proto/dietcode/common"
-import { FilePlus, FileText, FileX, SquareArrowOutUpRightIcon } from "lucide-react"
-import { memo, useEffect, useMemo, useRef, useState } from "react"
+import { Check, Copy, FilePlus, FileText, FileX, SquareArrowOutUpRightIcon } from "lucide-react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
-import { isUnifiedDiff } from "@/utils/streamingDiff"
+import { computeIntraLineHighlights, type IntraLineRange, isUnifiedDiff } from "@/utils/streamingDiff"
 
 interface Patch {
 	action: string
@@ -26,9 +26,9 @@ const MARKERS = {
 
 // Style mappings for actions
 const ACTION_STYLES = {
-	Add: { icon: FilePlus, iconClass: "text-success", borderClass: "border-l-success" },
-	Delete: { icon: FileX, iconClass: "text-error", borderClass: "border-l-error" },
-	default: { icon: FileText, iconClass: "text-info", borderClass: "border-l-background" },
+	Add: { icon: FilePlus, iconClass: "text-success" },
+	Delete: { icon: FileX, iconClass: "text-error" },
+	default: { icon: FileText, iconClass: "text-info" },
 } as const
 
 interface DiffEditRowProps {
@@ -65,37 +65,109 @@ export const DiffEditRow = memo<DiffEditRowProps>(({ patch, path, isLoading, sta
 	)
 })
 
+DiffEditRow.displayName = "DiffEditRow"
+
+function stripDiffLinePrefix(line: string): { kind: "add" | "del" | "context"; code: string } {
+	const isAddition = line.startsWith("+")
+	const isDeletion = line.startsWith("-")
+	const hasSpacePrefix = line.startsWith("+ ") || line.startsWith("- ")
+	const code = isAddition || isDeletion ? line.slice(hasSpacePrefix ? 2 : 1) : line
+	return { kind: isAddition ? "add" : isDeletion ? "del" : "context", code }
+}
+
+function computePatchIntraLineMap(lines: string[]): Map<number, IntraLineRange[]> {
+	const map = new Map<number, IntraLineRange[]>()
+	let i = 0
+	while (i < lines.length) {
+		if (lines[i]!.startsWith("-")) {
+			let delEnd = i
+			while (delEnd < lines.length && lines[delEnd]!.startsWith("-")) delEnd += 1
+			let addEnd = delEnd
+			while (addEnd < lines.length && lines[addEnd]!.startsWith("+")) addEnd += 1
+			const delCount = delEnd - i
+			const addCount = addEnd - delEnd
+			const pairCount = Math.min(delCount, addCount)
+			if (pairCount > 0 && pairCount <= 16) {
+				for (let k = 0; k < pairCount; k++) {
+					const oldCode = stripDiffLinePrefix(lines[i + k]!).code
+					const newCode = stripDiffLinePrefix(lines[delEnd + k]!).code
+					const { oldRanges, newRanges } = computeIntraLineHighlights(oldCode, newCode)
+					if (oldRanges.length > 0) map.set(i + k, oldRanges)
+					if (newRanges.length > 0) map.set(delEnd + k, newRanges)
+				}
+			}
+			i = addEnd
+		} else {
+			i += 1
+		}
+	}
+	return map
+}
+
 const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: number }>(
 	({ file, isStreaming, startLineNumber }) => {
 		const [isExpanded, setIsExpanded] = useState(true)
+		const [followingOutput, setFollowingOutput] = useState(true)
+		const [copied, setCopied] = useState(false)
 		const scrollContainerRef = useRef<HTMLDivElement>(null)
-		const shouldFollowRef = useRef(true)
 		const isProgrammaticScrollRef = useRef(false)
+		const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-		// Auto-scroll to bottom during streaming
+		// Auto-scroll to bottom during streaming as new lines arrive
 		useEffect(() => {
 			const container = scrollContainerRef.current
-			if (!isExpanded || !isStreaming || !shouldFollowRef.current || !container) {
+			if (!isExpanded || !isStreaming || !followingOutput || !container) {
 				return
 			}
 
 			isProgrammaticScrollRef.current = true
 			container.scrollTop = container.scrollHeight - container.clientHeight
 
-			requestAnimationFrame(() => {
+			const frame = requestAnimationFrame(() => {
 				isProgrammaticScrollRef.current = false
 			})
-		}, [isExpanded, isStreaming])
+			return () => cancelAnimationFrame(frame)
+		}, [file.lines.length, followingOutput, isExpanded, isStreaming])
 
-		const handleScroll = () => {
+		useEffect(() => {
+			return () => {
+				if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+			}
+		}, [])
+
+		const handleScroll = useCallback(() => {
 			const container = scrollContainerRef.current
 			if (!container || isProgrammaticScrollRef.current) {
 				return
 			}
 
 			const { scrollTop, scrollHeight, clientHeight } = container
-			shouldFollowRef.current = Math.abs(scrollHeight - clientHeight - scrollTop) < 10
-		}
+			const atBottom = Math.abs(scrollHeight - clientHeight - scrollTop) < 12
+			setFollowingOutput(atBottom)
+		}, [])
+
+		const handleFollowResume = useCallback((event: React.MouseEvent) => {
+			event.stopPropagation()
+			setFollowingOutput(true)
+			const container = scrollContainerRef.current
+			if (container) {
+				container.scrollTop = container.scrollHeight - container.clientHeight
+			}
+		}, [])
+
+		const handleCopy = useCallback(
+			(event: React.MouseEvent) => {
+				event.stopPropagation()
+				const text = file.lines.join("\n")
+				if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+					void navigator.clipboard.writeText(text).catch(() => undefined)
+				}
+				setCopied(true)
+				if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+				copyTimerRef.current = setTimeout(() => setCopied(false), 1500)
+			},
+			[file.lines],
+		)
 
 		const handleOpenFile = (event: React.MouseEvent) => {
 			event.stopPropagation()
@@ -111,7 +183,6 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 		const ActionIcon = actionStyle.icon
 
 		// Only calculate line numbers if we have actual positions from the backend
-		// When startLineNumber is undefined (e.g., V2 diff or no match indices), we skip line numbers entirely
 		const lineNumbers = useMemo(() => {
 			if (startLineNumber === undefined) return undefined
 
@@ -138,33 +209,72 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 			})
 		}, [file.lines, startLineNumber])
 
+		const intraLineMap = useMemo(() => computePatchIntraLineMap(file.lines), [file.lines])
+
 		return (
-			<div className="bg-code rounded-xs border border-editor-group-border overflow-hidden">
-				<button
-					className="w-full flex items-center gap-2 p-2 bg-code transition-colors justify-between cursor-pointer"
+			<div
+				className={cn(
+					"bg-code rounded-md border overflow-hidden transition-colors duration-200",
+					isStreaming ? "border-lumi-cyan/50" : "border-editor-group-border",
+				)}>
+				<div
+					className={cn(
+						"w-full flex items-center gap-2 px-2.5 py-2 transition-colors justify-between cursor-pointer",
+						isStreaming ? "bg-lumi-cyan/[0.06]" : "bg-code",
+					)}
 					onClick={() => setIsExpanded((prev) => !prev)}
-					type="button">
-					<div className="flex items-center gap-3 flex-1 w-full overflow-hidden">
-						<div className={cn("flex items-center gap-2 w-full", actionStyle.borderClass)}>
-							<ActionIcon className={cn("w-5 h-5", actionStyle.iconClass)} />
+					onKeyDown={(e) => {
+						if (e.key === "Enter" || e.key === " ") {
+							e.preventDefault()
+							setIsExpanded((prev) => !prev)
+						}
+					}}
+					role="button"
+					tabIndex={0}>
+					<div className="flex items-center gap-2 flex-1 min-w-0">
+						{isStreaming && (
 							<span
-								className="font-medium truncate hover:underline hover:text-link"
-								onClick={handleOpenFile}
-								title="Open file in editor">
-								{file.path}
-							</span>
-						</div>
-					</div>
-					<div className="flex items-center gap-2">
-						<DiffStats additions={file.additions} deletions={file.deletions} />
-						<span
-							className="p-1 hover:bg-description/20 rounded-xs transition-colors"
+								aria-label="Streaming edit"
+								className="inline-block size-2 rounded-full bg-emerald-400 animate-pulse motion-reduce:animate-none shrink-0"
+							/>
+						)}
+						<ActionIcon className={cn("size-4 shrink-0", actionStyle.iconClass)} />
+						<button
+							className="bg-transparent border-0 p-0 font-medium text-left truncate hover:underline hover:text-link cursor-pointer text-foreground"
 							onClick={handleOpenFile}
-							title="Open file in editor">
-							<SquareArrowOutUpRightIcon className="size-2 text-description hover:text-foreground" />
-						</span>
+							title="Open file in editor"
+							type="button">
+							{file.path}
+						</button>
 					</div>
-				</button>
+					<div className="flex items-center gap-1.5 shrink-0">
+						{isStreaming && !followingOutput && (
+							<button
+								className="rounded border border-lumi-cyan/45 bg-lumi-cyan/15 px-1.5 py-0.5 text-[10px] text-lumi-cyan hover:bg-lumi-cyan/25 cursor-pointer"
+								onClick={handleFollowResume}
+								type="button">
+								Follow
+							</button>
+						)}
+						<DiffStats additions={file.additions} deletions={file.deletions} />
+						<button
+							aria-label="Copy diff"
+							className="p-1 bg-transparent border-0 hover:bg-description/20 rounded-xs transition-colors cursor-pointer text-description hover:text-foreground"
+							onClick={handleCopy}
+							title={copied ? "Copied" : "Copy diff"}
+							type="button">
+							{copied ? <Check className="size-3 text-emerald-400" /> : <Copy className="size-3" />}
+						</button>
+						<button
+							aria-label={`Open ${file.path}`}
+							className="p-1 bg-transparent border-0 hover:bg-description/20 rounded-xs transition-colors cursor-pointer text-description hover:text-foreground"
+							onClick={handleOpenFile}
+							title="Open file in editor"
+							type="button">
+							<SquareArrowOutUpRightIcon className="size-3" />
+						</button>
+					</div>
+				</div>
 
 				{isExpanded && (
 					<div
@@ -173,7 +283,13 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 						ref={scrollContainerRef}>
 						<div className="font-mono text-xs w-max min-w-full">
 							{file.lines.map((line, index) => (
-								<DiffLine key={`${index}-${line.slice(0, 20)}`} line={line} lineNumber={lineNumbers?.[index]} />
+								<DiffLine
+									highlights={intraLineMap.get(index)}
+									isWriteHead={isStreaming && index === file.lines.length - 1}
+									key={`${index}-${line.slice(0, 20)}`}
+									line={line}
+									lineNumber={lineNumbers?.[index]}
+								/>
 							))}
 						</div>
 					</div>
@@ -191,73 +307,100 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 		prev.file.lines === next.file.lines,
 )
 
+FileBlock.displayName = "FileBlock"
+
 const DiffStats = memo<{ additions: number; deletions: number }>(({ additions, deletions }) => (
-	<div className="text-xs text-gray-500 flex">
+	<div className="text-xs text-muted-foreground flex font-mono tabular-nums">
 		{additions > 0 && <span className="text-success">+{additions}</span>}
 		{additions > 0 && deletions > 0 && <span className="mx-1">·</span>}
 		{deletions > 0 && <span className="text-error">-{deletions}</span>}
 	</div>
 ))
 
-// Diff line component with Tailwind styling - indicator bar, line number, prefix, code
-const DiffLine = memo<{ line: string; lineNumber?: number; showLineNumberColumn?: boolean }>(
-	({ line, lineNumber, showLineNumberColumn = true }) => {
-		const isAddition = line.startsWith("+")
-		const isDeletion = line.startsWith("-")
-		const hasSpacePrefix = line.startsWith("+ ") || line.startsWith("- ")
-		// Extract just the code content (without +/- prefix)
-		const code = isAddition || isDeletion ? line.slice(hasSpacePrefix ? 2 : 1) : line
-		// Get the prefix character to display
-		const prefix = isAddition ? "+" : isDeletion ? "-" : " "
+DiffStats.displayName = "DiffStats"
 
-		return (
-			<div
-				className={cn(
-					"flex text-xs font-mono",
-					// Row background tint
-					isAddition && "bg-green-500/10",
-					isDeletion && "bg-red-500/10",
-					// Left indicator bar (the colored stripe)
-					isAddition && "border-l-4 border-l-green-500",
-					isDeletion && "border-l-4 border-l-red-500",
-					!isAddition && !isDeletion && "border-l-4 border-l-transparent",
-				)}>
-				{/* Line number column - always reserve space to prevent layout shift during streaming */}
-				{showLineNumberColumn && (
-					<span
-						className={cn(
-							"w-10 min-w-10 text-right pr-2 py-0.5 select-none border-r border-code-block-background/50",
-							isAddition && "text-green-400/60",
-							isDeletion && "text-red-400/60",
-							!isAddition && !isDeletion && "text-description/50",
-						)}>
-						{lineNumber ?? ""}
-					</span>
-				)}
-				{/* Prefix character (+/-) for backwards compatibility with traditional diff views */}
+// Diff line component with tabular line numbers, prefix, and multi-span intra-line highlights
+const DiffLine = memo<{
+	line: string
+	lineNumber?: number
+	showLineNumberColumn?: boolean
+	highlights?: IntraLineRange[]
+	isWriteHead?: boolean
+}>(({ line, lineNumber, showLineNumberColumn = true, highlights, isWriteHead = false }) => {
+	const { kind, code } = stripDiffLinePrefix(line)
+	const isAddition = kind === "add"
+	const isDeletion = kind === "del"
+	const prefix = isAddition ? "+" : isDeletion ? "-" : " "
+
+	const renderedCode = useMemo(() => {
+		const validRanges = (highlights ?? []).filter((r) => r.length > 0 && r.start >= 0 && r.start + r.length <= code.length)
+		if (validRanges.length === 0) return code
+		const cls = isDeletion
+			? "bg-red-500/25 text-red-950 dark:text-red-100 font-semibold rounded-[2px]"
+			: "bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 font-semibold rounded-[2px]"
+		const parts: React.ReactNode[] = []
+		let cursor = 0
+		for (let i = 0; i < validRanges.length; i++) {
+			const r = validRanges[i]!
+			if (r.start > cursor) parts.push(<span key={`t-${i}`}>{code.slice(cursor, r.start)}</span>)
+			parts.push(
+				<span className={cls} key={`h-${i}`}>
+					{code.slice(r.start, r.start + r.length)}
+				</span>,
+			)
+			cursor = r.start + r.length
+		}
+		if (cursor < code.length) parts.push(<span key="tail">{code.slice(cursor)}</span>)
+		return parts
+	}, [code, highlights, isDeletion])
+
+	return (
+		<div
+			className={cn(
+				"flex text-xs font-mono",
+				isAddition && "bg-emerald-500/[0.11]",
+				isDeletion && "bg-red-500/[0.11]",
+				isWriteHead && "bg-lumi-cyan/[0.14]",
+			)}>
+			{showLineNumberColumn && (
 				<span
 					className={cn(
-						"w-4 min-w-4 text-center py-0.5 select-none",
-						isAddition && "text-green-400",
-						isDeletion && "text-red-400",
+						"w-10 min-w-10 text-right pr-2 py-0.5 select-none tabular-nums border-r border-code-block-background/50",
+						isAddition && "text-emerald-400/60",
+						isDeletion && "text-red-400/60",
 						!isAddition && !isDeletion && "text-description/50",
 					)}>
-					{prefix}
+					{lineNumber ?? ""}
 				</span>
-				{/* Code content */}
-				<span
-					className={cn(
-						"flex-1 pr-2 py-0.5 whitespace-nowrap",
-						isAddition && "text-green-400",
-						isDeletion && "text-red-400",
-						!isAddition && !isDeletion && "text-editor-foreground",
-					)}>
-					{code}
-				</span>
-			</div>
-		)
-	},
-)
+			)}
+			<span
+				className={cn(
+					"w-4 min-w-4 text-center py-0.5 select-none font-bold",
+					isAddition && "text-emerald-400",
+					isDeletion && "text-red-400",
+					!isAddition && !isDeletion && "text-description/50",
+				)}>
+				{prefix}
+			</span>
+			<span
+				className={cn(
+					"flex-1 pr-2 py-0.5 whitespace-nowrap",
+					isAddition && "text-emerald-900 dark:text-emerald-300",
+					isDeletion && "text-red-900 dark:text-red-300",
+					!isAddition && !isDeletion && "text-editor-foreground",
+				)}>
+				{renderedCode}
+				{isWriteHead && (
+					<span aria-hidden className="inline-block font-bold text-lumi-cyan animate-pulse motion-reduce:animate-none">
+						▌
+					</span>
+				)}
+			</span>
+		</div>
+	)
+})
+
+DiffLine.displayName = "DiffLine"
 
 // ============================================================================
 // Parsing Functions
@@ -268,15 +411,10 @@ interface ParseResult {
 	isStreaming: boolean
 }
 
-/**
- * Main parsing function that detects format and delegates to appropriate parser
- */
 function parsePatch(patch: string, path: string): ParseResult {
-	// Try old format first (------- SEARCH / ======= / +++++++ REPLACE)
 	if (patch.includes(MARKERS.SEARCH_BLOCK)) {
 		const results = parseAllSearchReplaceBlocks(patch, path)
 		if (results.length > 0) {
-			// Count how many complete blocks we have (those ending with REPLACE marker)
 			const replaceCount = (patch.match(/\+{7,} REPLACE/g) || []).length
 			const searchCount = (patch.match(/-{7,} SEARCH/g) || []).length
 			return {
@@ -286,7 +424,6 @@ function parsePatch(patch: string, path: string): ParseResult {
 		}
 	}
 
-	// Try new format (*** Begin Patch / *** End Patch)
 	if (patch.includes(MARKERS.NEW_BEGIN)) {
 		const endIndex = patch.indexOf(MARKERS.NEW_END)
 		const isComplete = endIndex !== -1
@@ -302,7 +439,6 @@ function parsePatch(patch: string, path: string): ParseResult {
 		}
 	}
 
-	// Standard unified diff format (--- a/path, +++ b/path, @@ ... @@) from HEAV3NS-MICRO
 	if (isUnifiedDiff(patch)) {
 		const unified = parseUnifiedDiffFormat(patch, path)
 		if (unified.length > 0) {
@@ -310,7 +446,6 @@ function parsePatch(patch: string, path: string): ParseResult {
 		}
 	}
 
-	// Fallback: treat entire patch as a new file addition
 	if (path && patch) {
 		const lines = patch.split("\n")
 		return {
@@ -330,10 +465,6 @@ function parsePatch(patch: string, path: string): ParseResult {
 	return { parsedFiles: [], isStreaming: true }
 }
 
-/**
- * Parse new format patches (*** Add/Update/Delete File: path)
- * Splits each @@ chunk into a separate Patch object so each chunk can have its own startLineNumber
- */
 function parseNewFormat(content: string): Patch[] {
 	const files: Patch[] = []
 	const lines = content.split("\n")
@@ -363,18 +494,15 @@ function parseNewFormat(content: string): Patch[] {
 		const fileMatch = line.match(/^\*\*\* (Add|Update|Delete) File: (.+)$/)
 
 		if (fileMatch) {
-			// New file - push any existing chunk and start fresh
 			pushCurrentChunk()
 			currentFile = {
 				action: fileMatch[1],
 				path: fileMatch[2].trim(),
 			}
-			currentChunk = null // Will be created when we see content or @@
+			currentChunk = null
 		} else if (line.trim() === "@@") {
-			// @@ marker means start of a new chunk - split here
 			startNewChunk()
 		} else if (currentFile && line.trim()) {
-			// Content line - ensure we have a chunk to add to
 			if (!currentChunk) {
 				currentChunk = {
 					action: currentFile.action,
@@ -393,31 +521,23 @@ function parseNewFormat(content: string): Patch[] {
 		}
 	}
 
-	// Push the last chunk
 	pushCurrentChunk()
 
 	return files
 }
 
-/**
- * Parse all SEARCH/REPLACE blocks from a diff string
- * Returns an array of Patch objects, one per SEARCH/REPLACE block
- */
 function parseAllSearchReplaceBlocks(patch: string, path: string): Patch[] {
 	const results: Patch[] = []
 	const searchRegex = /-{7,} SEARCH/g
 	let match: RegExpExecArray | null
 
-	// Find all SEARCH markers and extract each block
 	const searchPositions: number[] = []
 	while ((match = searchRegex.exec(patch)) !== null) {
 		searchPositions.push(match.index)
 	}
 
-	// Parse each block
 	for (let i = 0; i < searchPositions.length; i++) {
 		const start = searchPositions[i]
-		// The end is either the next SEARCH marker or the end of the patch
 		const end = i < searchPositions.length - 1 ? searchPositions[i + 1] : patch.length
 		const blockContent = patch.substring(start, end)
 
@@ -430,17 +550,12 @@ function parseAllSearchReplaceBlocks(patch: string, path: string): Patch[] {
 	return results
 }
 
-/**
- * Parse a single SEARCH REPLACE diff format block (------- SEARCH / ======= / +++++++ REPLACE)
- * Converts SEARCH block to deletions (-) and REPLACE block to additions (+)
- */
 function parseSearchReplaceFormat(patch: string, path: string): Patch | undefined {
 	const searchIndex = patch.indexOf(MARKERS.SEARCH_BLOCK)
 	if (searchIndex === -1) {
 		return undefined
 	}
 
-	// Extract file metadata if present
 	const fileMatch = patch.match(MARKERS.FILE_PATTERN)
 
 	const result: Patch = {
@@ -451,23 +566,18 @@ function parseSearchReplaceFormat(patch: string, path: string): Patch | undefine
 		deletions: 0,
 	}
 
-	// Extract content after SEARCH marker
 	const afterSearch = patch.substring(searchIndex + MARKERS.SEARCH_BLOCK.length).replace(/^\r?\n/, "")
-
 	const separatorIndex = afterSearch.indexOf(MARKERS.SEARCH_SEPARATOR)
 
 	if (separatorIndex === -1) {
-		// Still streaming - only SEARCH block available
 		const searchContent = afterSearch.trimEnd()
 		addLinesToPatch(result, searchContent, "-")
 		return result
 	}
 
-	// Extract SEARCH block (deletions)
 	const searchContent = afterSearch.substring(0, separatorIndex).replace(/\r?\n$/, "")
 	addLinesToPatch(result, searchContent, "-")
 
-	// Extract REPLACE block (additions)
 	const afterSeparator = afterSearch.substring(separatorIndex + MARKERS.SEARCH_SEPARATOR.length).replace(/^\r?\n/, "")
 	const replaceEndIndex = afterSeparator.indexOf(MARKERS.REPLACE_BLOCK)
 
@@ -479,9 +589,6 @@ function parseSearchReplaceFormat(patch: string, path: string): Patch | undefine
 	return result
 }
 
-/**
- * Helper to add lines to a patch with the specified prefix
- */
 function addLinesToPatch(patch: Patch, content: string, prefix: "+" | "-"): void {
 	const lines = content.split("\n")
 	for (const line of lines) {

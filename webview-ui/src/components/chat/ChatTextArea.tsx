@@ -50,6 +50,7 @@ interface ChatTextAreaProps {
 	shouldDisableFilesAndImages: boolean
 	onHeightChange?: (height: number) => void
 	onFocusChange?: (isFocused: boolean) => void
+	isSteeringMode?: boolean
 }
 
 interface GitCommit {
@@ -75,6 +76,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			shouldDisableFilesAndImages,
 			onHeightChange,
 			onFocusChange,
+			isSteeringMode = false,
 		},
 		ref,
 	) => {
@@ -549,12 +551,15 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 					role="presentation">
 					<div
 						className={cn(
-							"chat-input-shell relative rounded-xl border border-[var(--vscode-input-border)] bg-[var(--vscode-input-background)] transition-shadow",
+							"chat-input-shell relative rounded-xl border border-[var(--vscode-input-border)] bg-[var(--vscode-input-background)] transition-colors duration-200",
 							isDraggingOver &&
 								!showUnsupportedFileError &&
 								"ring-2 ring-[var(--vscode-focusBorder)] border-transparent",
+							isSteeringMode && !isDraggingOver && "border-lumi-cyan/45",
 							isInputFocused &&
-								"border-[color-mix(in_srgb,var(--vscode-focusBorder)_45%,var(--vscode-input-border))]",
+								(isSteeringMode
+									? "border-lumi-cyan/75 shadow-[0_0_0_1px_rgba(107,181,201,0.18)]"
+									: "border-[color-mix(in_srgb,var(--vscode-focusBorder)_45%,var(--vscode-input-border))]"),
 						)}>
 						{showDimensionError && (
 							<div className="mx-3 mt-2 px-2 py-1 text-error text-xs border border-error rounded-md">
@@ -633,12 +638,14 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 								value={inputValue}
 							/>
 							<button
-								aria-label="Send message"
+								aria-label={isSteeringMode ? "Steer agent" : "Send message"}
 								className={cn(
 									"flex items-center justify-center size-8 shrink-0 rounded-full transition-colors mb-0.5",
 									sendingDisabled
 										? "opacity-40 cursor-not-allowed text-muted-foreground"
-										: "bg-lumi text-lumi-foreground hover:opacity-90 cursor-pointer",
+										: isSteeringMode
+											? "bg-lumi-cyan text-background hover:opacity-90 cursor-pointer"
+											: "bg-lumi text-lumi-foreground hover:opacity-90 cursor-pointer",
 								)}
 								data-testid="send-button"
 								disabled={sendingDisabled}
@@ -647,7 +654,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 										onSend()
 									}
 								}}
-								title="Send (Enter)"
+								title={isSteeringMode ? "Steer LUMI mid-turn (Enter)" : "Send (Enter)"}
 								type="button">
 								<Icon className="[svg]:size-4" name="send" size={16} />
 							</button>
@@ -665,6 +672,7 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 				<div className="px-2.5 pb-1.5">
 					<ChatInputActions
 						attachDisabled={shouldDisableFilesAndImages}
+						isSteeringMode={isSteeringMode}
 						modelDisplayName={modelDisplayName}
 						onAttachClick={() => {
 							if (!shouldDisableFilesAndImages) {

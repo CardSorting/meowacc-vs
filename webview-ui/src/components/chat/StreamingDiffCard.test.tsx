@@ -1,6 +1,6 @@
 /** [LAYER: UI] */
 import { fireEvent, render, screen } from "@testing-library/react"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { streamingDiffRevealTracker } from "@/utils/streamingDiff"
 import { StreamingDiffCard } from "./StreamingDiffCard"
 
@@ -21,12 +21,27 @@ const MULTI_CHANGE_DIFF = [
 	"+const i = 9",
 ].join("\n")
 
+const MULTI_FILE_DIFF = [
+	"diff --git a/src/a.ts b/src/a.ts",
+	"--- a/src/a.ts",
+	"+++ b/src/a.ts",
+	"@@ -1,2 +1,2 @@ export function first() {",
+	"-const x = 1",
+	"+const x = 2",
+	"diff --git a/src/b.ts b/src/b.ts",
+	"--- a/src/b.ts",
+	"+++ b/src/b.ts",
+	"@@ -4,2 +4,2 @@ export function second() {",
+	"-const y = 3",
+	"+const y = 4",
+].join("\n")
+
 describe("StreamingDiffCard", () => {
 	beforeEach(() => {
 		streamingDiffRevealTracker.clear()
 	})
 
-	it("renders live streaming diff indicator, intra-line highlights, and brief/full toggle", () => {
+	it("renders live streaming diff indicator, line numbers, hunk metadata, intra-line highlights, and brief/full toggle", () => {
 		render(
 			<StreamingDiffCard
 				diffText={MULTI_CHANGE_DIFF}
@@ -41,6 +56,10 @@ describe("StreamingDiffCard", () => {
 		expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("LIVE STREAMING DIFF")
 		expect(screen.getByTestId("streaming-diff-stats")).toHaveTextContent("+10")
 		expect(screen.getByTestId("streaming-diff-stats")).toHaveTextContent("-1")
+		expect(screen.getByTestId("streaming-diff-ratio")).toBeInTheDocument()
+		expect(screen.getByTestId("streaming-diff-hunk")).toHaveTextContent("L1–12")
+		expect(screen.getByTestId("streaming-diff-hunk")).toHaveTextContent("export function sync()")
+		expect(screen.getAllByTestId("streaming-diff-linenum").length).toBeGreaterThan(0)
 		expect(screen.getByTestId("intraline-del")).toHaveTextContent("legacy")
 		expect(screen.getByTestId("intraline-add")).toHaveTextContent("deterministic")
 		expect(screen.getByTestId("streaming-caret")).toBeInTheDocument()
@@ -51,6 +70,29 @@ describe("StreamingDiffCard", () => {
 		fireEvent.click(toggleBtn)
 		expect(screen.getByTestId("streaming-diff-body")).toHaveTextContent("const i = 9")
 		expect(screen.getByTestId("streaming-diff-toggle-btn")).toHaveTextContent("Brief")
+	})
+
+	it("supports line-level steering quote callback and multi-file dividers", () => {
+		const onQuoteLine = vi.fn()
+		render(
+			<StreamingDiffCard
+				diffText={MULTI_FILE_DIFF}
+				isLive={false}
+				onQuoteLine={onQuoteLine}
+				reduceMotion
+				rowId="test-multifile-1"
+			/>,
+		)
+
+		const dividers = screen.getAllByTestId("streaming-diff-file-divider")
+		expect(dividers).toHaveLength(2)
+		expect(dividers[0]).toHaveTextContent("src/a.ts")
+		expect(dividers[1]).toHaveTextContent("src/b.ts")
+
+		const quoteButtons = screen.getAllByTestId("streaming-diff-quote-line-btn")
+		expect(quoteButtons.length).toBeGreaterThan(0)
+		fireEvent.click(quoteButtons[0]!)
+		expect(onQuoteLine).toHaveBeenCalledWith("src/a.ts:1 | -const x = 1")
 	})
 
 	it("switches to BRIEF DIFF when completed and supports selection hold + follow output resume", () => {

@@ -1,1 +1,0 @@
-{"version":3,"file":"protobus.js","sourceRoot":"","sources":["protobus.ts"],"names":[],"mappings":"AAAA,wBAAwB;AACxB;;;;GAIG;AACH,MAAM,UAAU,oBAAoB,CAAC,UAAkB;IACtD,MAAM,UAAU,GAAG,UAAU,CAAC,WAAW,EAAE,CAAA;IAC3C,OAAO,UAAU,CAAC,QAAQ,CAAC,WAAW,CAAC,IAAI,UAAU,CAAC,QAAQ,CAAC,cAAc,CAAC,CAAA;AAC/E,CAAC"}

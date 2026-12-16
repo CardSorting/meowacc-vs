@@ -2,12 +2,15 @@
 import { describe, expect, it } from "vitest"
 import {
 	compressDiffPreview,
+	compressParsedDiffLines,
 	computeIntraLineDiff,
+	computeIntraLineHighlights,
 	extractCodeDeclarations,
 	isUnifiedDiff,
 	nextTokenBoundary,
 	parseDiffSummary,
 	parseUnifiedDiffLines,
+	streamingDiffRevealTracker,
 } from "../streamingDiff"
 
 const SAMPLE_DIFF = [
@@ -31,6 +34,31 @@ describe("streamingDiff engine", () => {
 		})
 	})
 
+	it("tracks exact old/new line numbers, hunk coordinates, and file paths", () => {
+		const parsed = parseUnifiedDiffLines(SAMPLE_DIFF)
+		const hunk = parsed.find((l) => l.kind === "hunk")
+		expect(hunk?.hunkInfo).toEqual({
+			oldStart: 10,
+			oldCount: 4,
+			newStart: 10,
+			newCount: 5,
+			symbol: "export function runTurn() {",
+			hunkIndex: 0,
+		})
+
+		const contextLine = parsed.find((l) => l.kind === "context")
+		expect(contextLine?.oldLine).toBe(10)
+		expect(contextLine?.newLine).toBe(10)
+
+		const delLine = parsed.find((l) => l.kind === "del")
+		expect(delLine?.oldLine).toBe(11)
+		expect(delLine?.newLine).toBeUndefined()
+		expect(delLine?.filePath).toBe("src/engine.ts")
+
+		const addLines = parsed.filter((l) => l.kind === "add")
+		expect(addLines.map((l) => l.newLine)).toEqual([11, 12])
+	})
+
 	it("compresses unified diffs to changed lines with hunk context and omitted count", () => {
 		const bigLines = ["--- a/src/a.ts", "+++ b/src/a.ts", "@@ -1,12 +1,12 @@ fn demo()"]
 		for (let i = 1; i <= 12; i++) {
@@ -45,7 +73,19 @@ describe("streamingDiff engine", () => {
 		expect(compressed.preview).toContain("4 more changed line(s)")
 	})
 
-	it("computes exact prefix/suffix intra-line highlights for paired edits", () => {
+	it("compresses parsed diff lines while preserving line numbers and context radius", () => {
+		const parsed = parseUnifiedDiffLines(SAMPLE_DIFF)
+		const compressed = compressParsedDiffLines(parsed, 8, 1)
+		expect(compressed.omittedLines).toBe(0)
+		expect(compressed.totalChangedLines).toBe(3)
+		const context = compressed.lines.find((l) => l.kind === "context")
+		expect(context?.oldLine).toBe(10)
+		expect(context?.text).toBe("const keep = true")
+		const add = compressed.lines.find((l) => l.kind === "add")
+		expect(add?.newLine).toBe(11)
+	})
+
+	it("computes exact prefix/suffix and multi-span token-level intra-line highlights", () => {
 		const intra = computeIntraLineDiff("const limit = 10", "const limit = 25")
 		expect(intra.oldRange).toEqual({ start: 14, length: 2 })
 		expect(intra.newRange).toEqual({ start: 14, length: 2 })
@@ -55,6 +95,52 @@ describe("streamingDiff engine", () => {
 		const addLine = parsed.find((l) => l.kind === "add")
 		expect(delLine?.highlight).toEqual({ start: 14, length: 2 })
 		expect(addLine?.highlight).toEqual({ start: 14, length: 2 })
+
+		// Multi-token edit highlights only the two changed tokens, not the unchanged middle
+		const multi = computeIntraLineHighlights("const alpha = fetchOne(id, cache)", "const beta = fetchTwo(id, cache)")
+		expect(multi.oldRanges.length).toBe(2)
+		expect(multi.newRanges.length).toBe(2)
+		expect("const alpha = fetchOne(id, cache)".slice(multi.oldRanges[0]!.start, multi.oldRanges[0]!.start + multi.oldRanges[0]!.length)).toBe("alpha")
+		expect("const alpha = fetchOne(id, cache)".slice(multi.oldRanges[1]!.start, multi.oldRanges[1]!.start + multi.oldRanges[1]!.length)).toBe("fetchOne")
+
+		// Whole-line unrelated rewrite suppresses full-line highlight noise
+		const unrelated = computeIntraLineHighlights("return computeAlpha(x)", "export interface CompletelyDifferent {}")
+		expect(unrelated.oldRanges).toEqual([])
+		expect(unrelated.newRanges).toEqual([])
+	})
+
+	it("pairs mismatched del/add blocks by similarity rather than blind index", () => {
+		const diff = [
+			"--- a/src/a.ts",
+			"+++ b/src/a.ts",
+			"@@ -1,2 +1,3 @@",
+			"-const timeoutMs = 1000",
+			"+// Guard against slow hosts",
+			"+const timeoutMs = 5000",
+		].join("\n")
+		const parsed = parseUnifiedDiffLines(diff)
+		const delLine = parsed.find((l) => l.kind === "del")
+		const commentAdd = parsed.find((l) => l.kind === "add" && l.text.startsWith("//"))
+		const modifiedAdd = parsed.find((l) => l.kind === "add" && l.text.includes("timeoutMs"))
+		expect(commentAdd?.highlights).toBeUndefined()
+		expect(delLine?.highlight).toEqual({ start: 18, length: 1 })
+		expect(modifiedAdd?.highlight).toEqual({ start: 18, length: 1 })
+	})
+
+	it("evicts only the oldest entry on LRU overflow in StreamingDiffRevealTracker", () => {
+		streamingDiffRevealTracker.clear()
+		for (let i = 0; i < 200; i++) {
+			streamingDiffRevealTracker.record(`row-${i}`, i + 1)
+		}
+		// Touch row-0 so row-1 becomes the oldest
+		expect(streamingDiffRevealTracker.get("row-0")).toBe(1)
+		streamingDiffRevealTracker.record("row-200", 201)
+
+		expect(streamingDiffRevealTracker.get("row-1")).toBeUndefined()
+		expect(streamingDiffRevealTracker.get("row-0")).toBe(1)
+		expect(streamingDiffRevealTracker.get("row-199")).toBe(200)
+		expect(streamingDiffRevealTracker.get("row-200")).toBe(201)
+		streamingDiffRevealTracker.clear()
 	})
 
 	it("advances adaptive token boundaries cleanly on code delimiters", () => {

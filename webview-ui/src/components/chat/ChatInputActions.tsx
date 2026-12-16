@@ -2,6 +2,7 @@
 import { VSCodeButton } from "@vscode/webview-ui-toolkit/react"
 import { AtSign, Paperclip } from "lucide-react"
 import { memo } from "react"
+import { cn } from "@/lib/utils"
 
 interface ChatInputActionsProps {
 	onContextClick: () => void
@@ -9,13 +10,21 @@ interface ChatInputActionsProps {
 	attachDisabled: boolean
 	modelDisplayName: string
 	onModelClick: () => void
+	isSteeringMode?: boolean
 }
 
 /**
  * Minimal input row — @ attach model only; slash commands for power features.
  */
 export const ChatInputActions = memo(
-	({ onContextClick, onAttachClick, attachDisabled, modelDisplayName, onModelClick }: ChatInputActionsProps) => {
+	({
+		onContextClick,
+		onAttachClick,
+		attachDisabled,
+		modelDisplayName,
+		onModelClick,
+		isSteeringMode = false,
+	}: ChatInputActionsProps) => {
 		return (
 			<div className="flex items-center w-full h-4 gap-0.5 min-w-0">
 				<VSCodeButton
@@ -44,7 +53,14 @@ export const ChatInputActions = memo(
 					type="button">
 					{modelDisplayName}
 				</button>
-				<span className="text-[9px] text-muted-foreground/70 shrink-0 whitespace-nowrap">Enter ↵</span>
+				<span
+					className={cn(
+						"text-[9px] shrink-0 whitespace-nowrap transition-colors",
+						isSteeringMode ? "text-lumi-cyan font-medium" : "text-muted-foreground/70",
+					)}
+					data-testid="input-enter-hint">
+					{isSteeringMode ? "Steer ↵" : "Enter ↵"}
+				</span>
 			</div>
 		)
 	},

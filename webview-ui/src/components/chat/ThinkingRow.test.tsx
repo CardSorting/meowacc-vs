@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import { ThinkingRow } from "./ThinkingRow"
 
 describe("ThinkingRow", () => {
-	it("renders streaming title styling and expanded reasoning content", () => {
+	it("renders streaming title styling, live dot, and expanded reasoning content", () => {
 		render(
 			<ThinkingRow
 				isExpanded={true}
@@ -19,10 +19,53 @@ describe("ThinkingRow", () => {
 		const title = screen.getByText("Thinking...")
 		expect(title).toBeInTheDocument()
 		expect(title).toHaveClass("animate-shimmer")
+		expect(screen.getByTestId("thinking-live-dot")).toBeInTheDocument()
 		expect(screen.getByText("Inspecting files...")).toBeInTheDocument()
 	})
 
-	it("calls onToggle when header is clicked", () => {
+	it("allows user to collapse while streaming and shows latest thought preview", () => {
+		render(
+			<ThinkingRow
+				isExpanded={true}
+				isStreaming={true}
+				isVisible={true}
+				reasoningContent={"Checking parser\nAligning token highlights"}
+				showTitle={true}
+				title="Thinking..."
+			/>,
+		)
+
+		expect(screen.getByTestId("thinking-content")).toBeInTheDocument()
+		fireEvent.click(screen.getByText("Thinking..."))
+		expect(screen.queryByTestId("thinking-content")).not.toBeInTheDocument()
+		expect(screen.getByTestId("thinking-preview")).toHaveTextContent("Aligning token highlights")
+	})
+
+	it("pauses auto-scroll and shows Follow thinking button when user scrolls up during streaming", () => {
+		render(
+			<ThinkingRow
+				isExpanded={true}
+				isStreaming={true}
+				isVisible={true}
+				reasoningContent="Long streaming thought content"
+				showTitle={true}
+				title="Thinking..."
+			/>,
+		)
+
+		const content = screen.getByTestId("thinking-content")
+		Object.defineProperty(content, "scrollHeight", { value: 300, configurable: true })
+		Object.defineProperty(content, "clientHeight", { value: 120, configurable: true })
+		Object.defineProperty(content, "scrollTop", { value: 10, writable: true, configurable: true })
+		fireEvent.scroll(content)
+
+		const followBtn = screen.getByTestId("thinking-follow-btn")
+		expect(followBtn).toBeInTheDocument()
+		fireEvent.click(followBtn)
+		expect(screen.queryByTestId("thinking-follow-btn")).not.toBeInTheDocument()
+	})
+
+	it("calls onToggle when header is clicked after streaming finishes", () => {
 		const onToggle = vi.fn()
 
 		render(

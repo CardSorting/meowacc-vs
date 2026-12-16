@@ -52,6 +52,7 @@ interface ChatRowProps {
 	inputValue?: string
 	sendMessageFromChatRow?: (text: string, images: string[], files: string[]) => void
 	onPendingQuoteChange: (text: string | null) => void
+	onQuoteLine?: (snippet: string) => void
 	mode?: Mode
 	reasoningContent?: string
 	responseStarted?: boolean
@@ -108,6 +109,7 @@ export const ChatRowContent = memo(
 		inputValue,
 		sendMessageFromChatRow,
 		onPendingQuoteChange,
+		onQuoteLine,
 		mode,
 		isRequestInProgress,
 		reasoningContent,
@@ -363,6 +365,7 @@ export const ChatRowContent = memo(
 					handleToggle={handleToggle}
 					isExpanded={isExpanded}
 					message={message}
+					onQuoteLine={onQuoteLine}
 					tool={tool}
 				/>
 			)
@@ -482,7 +485,7 @@ export const ChatRowContent = memo(
 						return (
 							<WithCopyButton onMouseUp={handleMouseUp} ref={contentRef} textToCopy={message.text}>
 								<div className="my-2 px-3 py-2.5 rounded-lg border border-border/30 bg-code">
-									<MarkdownRow markdown={message.text} showCursor={false} />
+									<MarkdownRow markdown={message.text} showCursor={message.partial === true} />
 								</div>
 							</WithCopyButton>
 						)
@@ -497,7 +500,7 @@ export const ChatRowContent = memo(
 								isVisible={true}
 								onToggle={isReasoningStreaming ? undefined : handleToggle}
 								reasoningContent={message.text}
-								showChevron={!isReasoningStreaming || hasReasoningText}
+								showChevron={hasReasoningText || !isReasoningStreaming}
 								showTitle={true}
 								title={isReasoningStreaming ? "Thinking..." : "Thinking"}
 							/>
