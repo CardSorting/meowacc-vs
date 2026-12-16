@@ -3,6 +3,7 @@ import * as crypto from "node:crypto"
 import * as fs from "node:fs"
 import * as path from "node:path"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
+import { cloneValueSafe as cloneForRead, subscribeSetListener } from "@plumbing/clone"
 import { Logger } from "@infrastructure/logger"
 
 interface KeyValueChangeEvent {
@@ -59,13 +60,6 @@ function sanitizeAndClone<T>(key: string, value: T): T {
 		throw new RpcError(RpcErrorCode.INVALID_ARGUMENT, `Value for storage key "${key}" cannot be serialized to JSON`)
 	}
 	return JSON.parse(serialized) as T
-}
-
-function cloneForRead<T>(value: T): T {
-	if (value === null || typeof value !== "object") {
-		return value
-	}
-	return structuredClone(value)
 }
 
 /**
@@ -174,10 +168,7 @@ export class FileStorage<TValue = unknown> implements KeyValueStore<TValue> {
 	}
 
 	onDidChange(listener: (event: KeyValueChangeEvent) => void): () => void {
-		this.listeners.add(listener)
-		return () => {
-			this.listeners.delete(listener)
-		}
+		return subscribeSetListener(this.listeners, listener)
 	}
 
 	private notifyListeners(keys: string[]): void {

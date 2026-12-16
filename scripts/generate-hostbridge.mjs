@@ -3,16 +3,12 @@ import * as fs from "node:fs"
 import * as path from "node:path"
 import { fileURLToPath } from "node:url"
 import { writeFileWithMkdirs } from "./file-utils.mjs"
-import { getFqn } from "./proto-utils.mjs"
+import { getFqn, sortedEntries } from "./proto-utils.mjs"
 
 const TYPES_FILE = path.resolve("src/generated/hostbridge/client-types.ts")
 const VSCODE_CONFIG_FILE = path.resolve("src/generated/hostbridge/service-config.ts")
 
 const SCRIPT_NAME = path.relative(process.cwd(), fileURLToPath(import.meta.url))
-
-function sortedEntries(obj) {
-	return Object.entries(obj).sort(([a], [b]) => a.localeCompare(b))
-}
 
 export async function generateHostBridge(hostServices, generatedRoot = path.resolve("src/generated")) {
 	validateHostServices(hostServices)

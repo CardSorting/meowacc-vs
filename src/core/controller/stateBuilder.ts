@@ -1,6 +1,6 @@
 /** [LAYER: CORE] */
+import { getHostProvider } from "@domain/interfaces/index"
 import * as path from "node:path"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import { ExtensionRegistryInfo } from "@plumbing/registry"
 import type { DietCodeMessage, ExtensionStateData, HistoryItem, WorkspaceRootInfo } from "@domain/messages-dietcode"
 import {
@@ -89,7 +89,7 @@ export async function buildExtensionStateData(input: StateBuilderInput): Promise
 
 	let workspaceRoots: WorkspaceRootInfo[] = []
 	try {
-		const ws = await HostProvider.workspace.getWorkspacePaths({})
+		const ws = await getHostProvider().hostBridge.workspaceClient.getWorkspacePaths({})
 		workspaceRoots = (ws.paths ?? []).map((p) => ({
 			path: p,
 			name: path.basename(p) || p,

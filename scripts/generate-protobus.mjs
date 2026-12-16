@@ -3,7 +3,7 @@ import * as fs from "node:fs"
 import * as path from "node:path"
 import { fileURLToPath } from "node:url"
 import { writeFileWithMkdirs } from "./file-utils.mjs"
-import { getFqn } from "./proto-utils.mjs"
+import { getFqn, sortedEntries } from "./proto-utils.mjs"
 
 const CLIENT_FILE = path.resolve("src/generated/client/rpc-client.ts")
 const SERVICE_TYPES_FILE = path.resolve("src/generated/protobus/service-types.ts")
@@ -25,10 +25,6 @@ export async function generateProtoBus(protobusServices, generatedRoot = path.re
 	console.log(`  - src/generated/client/rpc-client.ts`)
 	console.log(`  - src/generated/protobus/service-types.ts`)
 	console.log(`  - src/generated/protobus/services.ts`)
-}
-
-function sortedEntries(obj) {
-	return Object.entries(obj).sort(([a], [b]) => a.localeCompare(b))
 }
 
 function barrelExportsSymbol(barrelPath, symbolName) {

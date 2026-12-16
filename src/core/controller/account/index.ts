@@ -1,8 +1,8 @@
 /** [LAYER: CORE] */
+import { getHostProvider } from "@domain/interfaces/index"
 import type { IController } from "@core/controller/types"
 import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
 import type { MeowAccDevicePollPayload, MeowAccDeviceStartPayload, MeowAccSummaryPayload } from "@domain/runtime-types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import {
 	AuthState,
 	type GetOrganizationCreditsRequest,
@@ -84,7 +84,7 @@ export async function startMeowAccDeviceLinkFlow(
 	const res = await rt.request<MeowAccDeviceStartPayload>("meowaccDeviceStart", startParams).catch(() => undefined)
 	const verificationUri = res?.verificationUri ?? ""
 	if (verificationUri) {
-		await HostProvider.env.openExternal({ value: verificationUri }).catch(() => undefined)
+		await getHostProvider().hostBridge.envClient.openExternal({ value: verificationUri }).catch(() => undefined)
 	}
 
 	if (res?.deviceCode) {
@@ -287,7 +287,7 @@ export async function setUserOrganization(
 }
 
 export async function openrouterAuthClicked(_controller: IController, _request: EmptyRequest): Promise<Empty> {
-	await HostProvider.env.openExternal({ value: "https://openrouter.ai/keys" })
+	await getHostProvider().hostBridge.envClient.openExternal({ value: "https://openrouter.ai/keys" })
 	return Empty.create({})
 }
 

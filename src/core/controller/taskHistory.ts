@@ -4,12 +4,12 @@ import { createUserTaskMessage } from "@core/runtime/eventTranslator"
 import type { DietCodeMessage, HistoryItem } from "@domain/messages-dietcode"
 import type { IStorageContext } from "@domain/interfaces/index"
 
-const LEGACY_HISTORY_KEY = "taskHistory"
-const LEGACY_MESSAGES_PREFIX = "taskMessages:"
+const GLOBAL_HISTORY_STATE_KEY = "taskHistory"
+const GLOBAL_MESSAGES_KEY_PREFIX = "taskMessages:"
 const inFlightMigrations = new WeakMap<IStorageContext, Promise<void>>()
 
-function legacyMessagesKey(taskId: string): string {
-	return `${LEGACY_MESSAGES_PREFIX}${taskId}`
+function buildGlobalMessagesKey(taskId: string): string {
+	return `${GLOBAL_MESSAGES_KEY_PREFIX}${taskId}`
 }
 
 /**
@@ -18,7 +18,7 @@ function legacyMessagesKey(taskId: string): string {
  */
 export function listTaskHistoryFromStorage(storage: IStorageContext): HistoryItem[] {
 	const primary = storage.chatHistory.listHistory()
-	const legacy = storage.globalState.get<HistoryItem[]>(LEGACY_HISTORY_KEY)
+	const legacy = storage.globalState.get<HistoryItem[]>(GLOBAL_HISTORY_STATE_KEY)
 	if (!Array.isArray(legacy) || legacy.length === 0) {
 		return primary
 	}
@@ -47,13 +47,13 @@ async function migrateLegacyHistoryIfNeeded(storage: IStorageContext): Promise<v
 		return
 	}
 
-	const legacy = storage.globalState.get<HistoryItem[]>(LEGACY_HISTORY_KEY)
+	const legacy = storage.globalState.get<HistoryItem[]>(GLOBAL_HISTORY_STATE_KEY)
 	if (!Array.isArray(legacy) || legacy.length === 0) {
 		return
 	}
 
 	const migration = (async () => {
-		const latestLegacy = storage.globalState.get<HistoryItem[]>(LEGACY_HISTORY_KEY)
+		const latestLegacy = storage.globalState.get<HistoryItem[]>(GLOBAL_HISTORY_STATE_KEY)
 		if (!Array.isArray(latestLegacy) || latestLegacy.length === 0) {
 			return
 		}
@@ -66,7 +66,7 @@ async function migrateLegacyHistoryIfNeeded(storage: IStorageContext): Promise<v
 			if (!item || typeof item.id !== "string" || !item.id.trim()) {
 				continue
 			}
-			const legacyKey = legacyMessagesKey(item.id)
+			const legacyKey = buildGlobalMessagesKey(item.id)
 			const legacyMsgs = storage.workspaceState.get<DietCodeMessage[]>(legacyKey)
 			if (Array.isArray(legacyMsgs) && !storage.chatHistory.hasMessages(item.id)) {
 				try {
@@ -86,7 +86,7 @@ async function migrateLegacyHistoryIfNeeded(storage: IStorageContext): Promise<v
 			}
 		}
 
-		await storage.globalState.update(LEGACY_HISTORY_KEY, undefined)
+		await storage.globalState.update(GLOBAL_HISTORY_STATE_KEY, undefined)
 	})().finally(() => {
 		if (inFlightMigrations.get(storage) === migration) {
 			inFlightMigrations.delete(storage)
@@ -109,7 +109,7 @@ export async function saveTaskMessagesInStorage(
 	options?: { skipWalSizeSync?: boolean },
 ): Promise<number> {
 	const { storedBytes } = await storage.chatHistory.putMessages(taskId, messages, options)
-	const legacyKey = legacyMessagesKey(taskId)
+	const legacyKey = buildGlobalMessagesKey(taskId)
 	if (storage.workspaceState.get(legacyKey) !== undefined) {
 		await storage.workspaceState.update(legacyKey, undefined)
 	}
@@ -129,7 +129,7 @@ async function loadTaskMessagesFromStorage(
 		return existing
 	}
 
-	const legacyKey = legacyMessagesKey(taskId)
+	const legacyKey = buildGlobalMessagesKey(taskId)
 	const legacyMessages = storage.workspaceState.get<DietCodeMessage[]>(legacyKey)
 	if (Array.isArray(legacyMessages)) {
 		await storage.chatHistory.putMessages(taskId, legacyMessages)
@@ -144,7 +144,7 @@ export async function persistTaskHistoryItemInStorage(storage: IStorageContext, 
 	await migrateLegacyHistoryIfNeeded(storage)
 	const evictedIds = await storage.chatHistory.upsertHistoryItem(item)
 	for (const evictedId of evictedIds) {
-		const legacyKey = legacyMessagesKey(evictedId)
+		const legacyKey = buildGlobalMessagesKey(evictedId)
 		if (storage.workspaceState.get(legacyKey) !== undefined) {
 			await storage.workspaceState.update(legacyKey, undefined)
 		}
@@ -178,7 +178,7 @@ export async function deleteTasksFromStorage(
 	await migrateLegacyHistoryIfNeeded(storage)
 	await storage.chatHistory.deleteTasks(taskIds)
 	for (const id of taskIds) {
-		const legacyKey = legacyMessagesKey(id)
+		const legacyKey = buildGlobalMessagesKey(id)
 		if (storage.workspaceState.get(legacyKey) !== undefined) {
 			await storage.workspaceState.update(legacyKey, undefined)
 		}

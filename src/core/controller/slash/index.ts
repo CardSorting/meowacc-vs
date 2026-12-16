@@ -1,6 +1,6 @@
 /** [LAYER: CORE] */
+import { getHostProvider } from "@domain/interfaces/index"
 import type { IController } from "@core/controller/types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import { Empty, type StringRequest } from "@shared/proto/dietcode/common"
 
 export async function condense(controller: IController, _request: StringRequest): Promise<Empty> {
@@ -21,7 +21,7 @@ export async function condense(controller: IController, _request: StringRequest)
 }
 
 export async function reportBug(_controller: IController, _request: StringRequest): Promise<Empty> {
-	await HostProvider.env.openExternal({
+	await getHostProvider().hostBridge.envClient.openExternal({
 		value: "https://github.com/CardSorting/HEAV3NS-MICRO/issues/new",
 	})
 	return Empty.create({})

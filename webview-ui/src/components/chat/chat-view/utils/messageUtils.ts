@@ -5,7 +5,7 @@
 
 import type { DietCodeMessage, DietCodeSayBrowserAction, DietCodeSayTool } from "@shared/ExtensionMessage"
 import { safeJsonParse } from "@/utils/safeJson"
-import { isLowStakesTool, LOW_STAKES_TOOLS } from "./toolGroupUtils"
+import { LOW_STAKES_TOOLS } from "./toolGroupUtils"
 
 export function isToolGroup(item: DietCodeMessage | DietCodeMessage[]): item is DietCodeMessage[] & { _isToolGroup: true } {
 	return Array.isArray(item) && "_isToolGroup" in item && (item as { _isToolGroup?: boolean })._isToolGroup === true

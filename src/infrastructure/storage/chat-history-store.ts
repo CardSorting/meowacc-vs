@@ -25,6 +25,7 @@ import {
 	readShardWithBackupFallback,
 	scanShardDirectoryMetadataSync,
 } from "./chat-shard-io"
+import { cloneValueSafe as cloneValue } from "@plumbing/clone"
 import { IntrusiveLru } from "@plumbing/lru-cache"
 import {
 	atomicBackupExisting,
@@ -60,6 +61,8 @@ const DEFAULT_MAX_TOTAL_DISK_BYTES = 256 * 1024 * 1024 // 256 MiB
 const DEFAULT_WAL_COMPACTION_THRESHOLD = 64
 const DEFAULT_STALE_TEMP_MIN_AGE_MS = 60_000
 const DEFAULT_MIN_FREE_DISK_BYTES = 64 * 1024 * 1024 // 64 MiB
+const MAX_INFLIGHT_READS = 64
+const COLD_READ_DEADLINE_MS = 10_000
 
 interface PutMessagesOptions {
 	/**
@@ -71,13 +74,6 @@ interface PutMessagesOptions {
 
 function cloneHistoryItem(item: HistoryItem, diskBytes?: number): HistoryItem {
 	return diskBytes !== undefined ? { ...item, size: diskBytes } : { ...item }
-}
-
-function cloneValue<T>(value: T): T {
-	if (value === null || typeof value !== "object") {
-		return value
-	}
-	return structuredClone(value)
 }
 
 export class ChatHistoryStore {
@@ -224,7 +220,24 @@ export class ChatHistoryStore {
 			return shared ? cloneValue(shared) : undefined
 		}
 
-		const readPromise = this.loadShardFromDiskWithFallback(safeId).finally(() => {
+		if (this.inFlightReads.size >= MAX_INFLIGHT_READS) {
+			throw new RpcError(
+				RpcErrorCode.RESOURCE_EXHAUSTED,
+				`Too many concurrent cold chat reads in flight (${this.inFlightReads.size} >= ${MAX_INFLIGHT_READS})`,
+			)
+		}
+
+		let deadlineTimer: ReturnType<typeof setTimeout> | undefined
+		const deadline = new Promise<never>((_, reject) => {
+			deadlineTimer = setTimeout(() => {
+				reject(new RpcError(RpcErrorCode.DEADLINE_EXCEEDED, `Cold read timed out for chat "${safeId}"`))
+			}, COLD_READ_DEADLINE_MS)
+		})
+
+		const readPromise = Promise.race([this.loadShardFromDiskWithFallback(safeId), deadline]).finally(() => {
+			if (deadlineTimer) {
+				clearTimeout(deadlineTimer)
+			}
 			if (this.inFlightReads.get(safeId) === readPromise) {
 				this.inFlightReads.delete(safeId)
 			}

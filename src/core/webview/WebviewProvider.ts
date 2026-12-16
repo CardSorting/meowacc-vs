@@ -1,12 +1,11 @@
 // [LAYER: CORE]
+import { getDomainLogger, getHostProvider } from "@domain/interfaces/index"
 import { readFile } from "node:fs/promises"
 import * as path from "node:path"
 import { Controller } from "@core/controller/index"
 import type { IStorageContext, IWebviewProvider } from "@domain/interfaces/index"
 import type { RpcRequestRegistry } from "@plumbing/rpc-request-registry"
 import type { IHeav3nsRuntimeClient } from "@domain/runtime-types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
-import { Logger } from "@infrastructure/logger"
 import { getNonce } from "@plumbing/getNonce"
 import { ShowMessageType } from "@shared/proto/host/window"
 
@@ -83,11 +82,11 @@ export abstract class WebviewProvider implements IWebviewProvider {
 	public abstract isVisible(): boolean
 
 	protected getExtensionFsPath(): string {
-		return HostProvider.get().extensionFsPath
+		return getHostProvider().extensionFsPath
 	}
 
 	protected async showHostErrorMessage(message: string): Promise<void> {
-		await HostProvider.window.showMessage({
+		await getHostProvider().hostBridge.windowClient.showMessage({
 			type: ShowMessageType.ERROR,
 			message,
 		})
@@ -95,9 +94,9 @@ export abstract class WebviewProvider implements IWebviewProvider {
 
 	protected log(level: "info" | "warn" | "error", message: string, detail?: unknown): void {
 		if (detail !== undefined) {
-			Logger[level](message, detail)
+			getDomainLogger()[level](message, detail)
 		} else {
-			Logger[level](message)
+			getDomainLogger()[level](message)
 		}
 	}
 
@@ -178,7 +177,7 @@ export abstract class WebviewProvider implements IWebviewProvider {
 	}
 
 	private async getDevServerPort(): Promise<number> {
-		const portFile = path.resolve(HostProvider.get().extensionFsPath, "webview-ui", ".vite-port")
+		const portFile = path.resolve(getHostProvider().extensionFsPath, "webview-ui", ".vite-port")
 		try {
 			const raw = await readFile(portFile, "utf8")
 			const parsed = Number.parseInt(raw.trim(), 10)
@@ -186,13 +185,13 @@ export abstract class WebviewProvider implements IWebviewProvider {
 				return parsed
 			}
 		} catch {
-			Logger.debug(`Dev port file not found at ${portFile}; using default port ${this.defaultDevPort}`)
+			getDomainLogger().debug(`Dev port file not found at ${portFile}; using default port ${this.defaultDevPort}`)
 		}
 		return this.defaultDevPort
 	}
 
 	protected getExtensionUrl(...segments: string[]): string {
-		const root = path.resolve(HostProvider.get().extensionFsPath)
+		const root = path.resolve(getHostProvider().extensionFsPath)
 		const assetPath = path.resolve(root, ...segments)
 		const relative = path.relative(root, assetPath)
 		if (relative.startsWith("..") || path.isAbsolute(relative)) {

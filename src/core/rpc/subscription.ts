@@ -1,6 +1,6 @@
 /** [LAYER: CORE] */
+import { getDomainLogger } from "@domain/interfaces/index"
 import type { StreamingResponseHandler } from "@domain/rpc-types"
-import { Logger } from "@infrastructure/logger"
 import type { RpcRequestRegistry } from "@plumbing/rpc-request-registry"
 
 interface SubscribeOptions {
@@ -94,7 +94,7 @@ export class SubscriptionManager<TEvent> {
 
 				await entry.serialChain
 			} catch (error) {
-				Logger.error(`[SubscriptionManager:${this.topicName}] Failed to compute initial event:`, error)
+				getDomainLogger().error(`[SubscriptionManager:${this.topicName}] Failed to compute initial event:`, error)
 				entry.cleanup()
 				throw error
 			}
@@ -211,7 +211,7 @@ export class SubscriptionManager<TEvent> {
 			try {
 				await entry.stream(event, false, entry.sequence++)
 			} catch (error) {
-				Logger.error(`[SubscriptionManager:${this.topicName}] Failed to deliver event:`, error)
+				getDomainLogger().error(`[SubscriptionManager:${this.topicName}] Failed to deliver event:`, error)
 				entry.cleanup()
 			}
 		})

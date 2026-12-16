@@ -1,9 +1,9 @@
 /** [LAYER: CORE] */
+import { getSecurityGuard } from "@domain/interfaces/index"
 import * as fs from "node:fs"
 import type { IController } from "@core/controller/types"
 import { BrowserConnection, BrowserConnectionInfo, ChromePath } from "@shared/proto/dietcode/browser"
 import { type EmptyRequest, String as ProtoString, type StringRequest } from "@shared/proto/dietcode/common"
-import { assertSafeBrowserCdpUrl, readBoundedText } from "@infrastructure/security"
 
 function detectChromeExecutable(): string {
 	const candidates =
@@ -54,7 +54,7 @@ export async function testBrowserConnection(
 	const target = request.value.trim() || "http://127.0.0.1:9222"
 	let parsed: URL
 	try {
-		parsed = await assertSafeBrowserCdpUrl(target)
+		parsed = await getSecurityGuard().assertSafeBrowserCdpUrl(target)
 	} catch (error) {
 		return BrowserConnection.create({
 			success: false,
@@ -74,7 +74,7 @@ export async function testBrowserConnection(
 				endpoint: target,
 			})
 		}
-		const raw = await readBoundedText(res, 64 * 1024)
+		const raw = await getSecurityGuard().readBoundedText(res, 64 * 1024)
 		const data = JSON.parse(raw) as { Browser?: unknown; webSocketDebuggerUrl?: unknown }
 		const isCdp = typeof data?.Browser === "string" || typeof data?.webSocketDebuggerUrl === "string"
 		return BrowserConnection.create({

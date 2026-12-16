@@ -1,4 +1,5 @@
 /** [LAYER: CORE] */
+import { getDomainLogger } from "@domain/interfaces/index"
 import type {
 	IRpcRecorder,
 	PostMessageToWebview,
@@ -9,7 +10,6 @@ import type {
 import { RpcError, RpcErrorCode, toRpcError } from "@plumbing/errors"
 import { type ExtensionMessage, type RpcCancel, type RpcRequest, isRpcCancel, isRpcRequest } from "@domain/messages"
 import { isSubscriptionMethod } from "@plumbing/protobus"
-import { Logger } from "@infrastructure/logger"
 import { NoopRpcRecorder } from "./recorder"
 import { RpcRequestRegistry } from "@plumbing/rpc-request-registry"
 import type {
@@ -231,13 +231,13 @@ export class RpcHandler<TController = any> {
 
 	public async handleCancel(postMessage: PostMessageToWebview, request: RpcCancel): Promise<void> {
 		if (!isRpcCancel(request)) {
-			Logger.warn("Ignored malformed RPC cancel envelope")
+			getDomainLogger().warn("Ignored malformed RPC cancel envelope")
 			return
 		}
 
 		const cancelled = this.registry.cancelRequest(request.request_id)
 		if (!cancelled) {
-			Logger.debug(`RPC cancel ignored (request not found): ${request.request_id}`)
+			getDomainLogger().debug(`RPC cancel ignored (request not found): ${request.request_id}`)
 			return
 		}
 
@@ -251,7 +251,7 @@ export class RpcHandler<TController = any> {
 				},
 			})
 		} catch (error) {
-			Logger.debug(`Failed to send cancel confirmation for ${request.request_id}:`, error)
+			getDomainLogger().debug(`Failed to send cancel confirmation for ${request.request_id}:`, error)
 		}
 	}
 
@@ -373,7 +373,7 @@ export class RpcHandler<TController = any> {
 			if (deadlinePromise) {
 				// Prevent unhandled rejection if deadline wins the race and `run` later throws (e.g. AbortError).
 				run.catch((postDeadlineError) => {
-					Logger.debug(
+					getDomainLogger().debug(
 						`Suppressed post-deadline error for ${request.service}.${request.method}:`,
 						postDeadlineError,
 					)
@@ -393,7 +393,7 @@ export class RpcHandler<TController = any> {
 			if (rpcError.code === RpcErrorCode.CANCELLED && !this.registry.hasRequest(request.request_id)) {
 				return
 			}
-			Logger.warn(`ProtoBus unary error (${request.service}.${request.method}):`, rpcError)
+			getDomainLogger().warn(`ProtoBus unary error (${request.service}.${request.method}):`, rpcError)
 			await this.sendError(postMessage, request.request_id, rpcError)
 		} finally {
 			if (deadlineTimer) {
@@ -552,7 +552,7 @@ export class RpcHandler<TController = any> {
 			isTerminated = true
 
 			const rpcError = toRpcError(error, RpcErrorCode.INTERNAL)
-			Logger.warn(`ProtoBus streaming error (${request.service}.${request.method}):`, rpcError)
+			getDomainLogger().warn(`ProtoBus streaming error (${request.service}.${request.method}):`, rpcError)
 			await this.sendError(postMessage, request.request_id, rpcError)
 			this.registry.cancelRequest(request.request_id, rpcError)
 			this.notifyDrainWaiters()
@@ -613,7 +613,7 @@ export class RpcHandler<TController = any> {
 				},
 			})
 		} catch (postError) {
-			Logger.warn(`Failed to deliver RPC error for ${requestId}:`, postError)
+			getDomainLogger().warn(`Failed to deliver RPC error for ${requestId}:`, postError)
 		}
 	}
 
@@ -621,7 +621,7 @@ export class RpcHandler<TController = any> {
 		try {
 			this.recorder.recordRequest(request)
 		} catch (error) {
-			Logger.warn("Failed to record RPC request:", error)
+			getDomainLogger().warn("Failed to record RPC request:", error)
 		}
 	}
 
@@ -631,7 +631,7 @@ export class RpcHandler<TController = any> {
 				try {
 					this.recorder.recordResponse(message.grpc_response.request_id, message.grpc_response)
 				} catch (error) {
-					Logger.warn("Failed to record RPC response:", error)
+					getDomainLogger().warn("Failed to record RPC response:", error)
 				}
 			}
 			return postMessage(message)

@@ -2,9 +2,9 @@
 import { filterNewViolationsSinceBaseline } from "./auditBaseline"
 import { hasAuditScoreRegression } from "./auditRegression"
 import { shouldEscalateFromAdvisory } from "./auditRollup"
-import { hasCriticalViolations, partitionViolationsBySeverity } from "./auditSeverity"
+import { hasCriticalViolations } from "./auditSeverity"
 import { COMPLETION_GATE_SCORE_THRESHOLD } from "./gatePolicy"
-import { computeHardeningAssessment, formatViolationLabel } from "./taskAuditUtils"
+import { computeHardeningAssessment } from "./taskAuditUtils"
 import type { CompletionGateReasonCode, TaskAuditMetadata } from "./types"
 
 export type { CompletionGateReasonCode } from "./types"

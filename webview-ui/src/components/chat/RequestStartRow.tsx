@@ -107,24 +107,6 @@ const findCurrentApiReq = (messages: DietCodeMessage[]): { index: number; hasCos
 	return null
 }
 
-// Find the most recent completed api_req before the given index
-const _findPrevCompletedApiReq = (messages: DietCodeMessage[], beforeIdx: number): number => {
-	for (let i = beforeIdx - 1; i >= 0; i--) {
-		const msg = messages[i]
-		if (msg.say === "api_req_started" && msg.text) {
-			try {
-				const info = JSON.parse(msg.text)
-				if (info.cost != null) {
-					return i
-				}
-			} catch {
-				// ignore parse errors
-			}
-		}
-	}
-	return -1
-}
-
 /**
  * Displays the current state of an active tool operation,
  */

@@ -42,13 +42,6 @@ export const supportsPromptCache = (modelInfo: ModelInfo): boolean => {
 }
 
 /**
- * Helper function to format token limits for display
- */
-const formatTokenLimit = (limit: number): string => {
-	return limit.toLocaleString()
-}
-
-/**
  * Parses a price input string to a number, handling edge cases like
  * incomplete decimals (e.g., ".", ".5", "0.") gracefully.
  *

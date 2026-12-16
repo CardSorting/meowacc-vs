@@ -427,37 +427,6 @@ const GlobalStateAndSettingKeys = Array.from(GlobalStateAndSettingsKeySet) as Gl
 const GLOBAL_STATE_DEFAULTS = extractDefaults(GLOBAL_STATE_FIELDS)
 const SETTINGS_DEFAULTS = extractDefaults(SETTINGS_FIELDS)
 const SETTINGS_TRANSFORMS = extractTransforms(SETTINGS_FIELDS)
-const ASYNC_PROPERTIES = extractMetadata({ ...GLOBAL_STATE_FIELDS, ...SETTINGS_FIELDS }, "isAsync")
-const COMPUTED_PROPERTIES = extractMetadata({ ...GLOBAL_STATE_FIELDS, ...SETTINGS_FIELDS }, "isComputed")
-
-// ============================================================================
-// HELPER FUNCTIONS
-// ============================================================================
-
-const isGlobalStateKey = (key: string): key is GlobalStateKey => GlobalStateKeys.has(key)
-const isSettingsKey = (key: string): key is SettingsKey => SettingsKeysSet.has(key)
-const isSecretKey = (key: string): key is SecretKey => new Set(SECRETS_KEYS).has(key as SecretKey)
-const isLocalStateKey = (key: string): key is LocalStateKey => new Set(LocalStateKeys).has(key as LocalStateKey)
-
-// ============================================================================
-// UTILITY FUNCTIONS
-// ============================================================================
-
-const isAsyncProperty = (key: string): boolean => ASYNC_PROPERTIES.has(key)
-const isComputedProperty = (key: string): boolean => COMPUTED_PROPERTIES.has(key)
-
-const getDefaultValue = <K extends GlobalStateAndSettingsKey>(key: K): GlobalStateAndSettings[K] | undefined => {
-	return ((GLOBAL_STATE_DEFAULTS as Record<string, unknown>)[key] ?? (SETTINGS_DEFAULTS as Record<string, unknown>)[key]) as
-		| GlobalStateAndSettings[K]
-		| undefined
-}
-
-const hasTransform = (key: string): boolean => key in SETTINGS_TRANSFORMS
-const applyTransform = <T>(key: string, value: T): T => {
-	const transform = SETTINGS_TRANSFORMS[key]
-	return transform ? (transform(value) as T) : value
-}
-
 function extractDefaults<T extends Record<string, { default: unknown }>>(props: T): Partial<BuildInterface<T>> {
 	return Object.fromEntries(
 		Object.entries(props)
@@ -473,13 +442,5 @@ function extractTransforms<T extends Record<string, { default: unknown }>>(
 		Object.entries(props)
 			.filter(([_, prop]) => "transform" in (prop as object) && (prop as { transform?: unknown }).transform !== undefined)
 			.map(([key, prop]) => [key, (prop as unknown as { transform: (value: unknown) => unknown }).transform]),
-	)
-}
-
-function extractMetadata<T extends Record<string, { default: unknown }>>(props: T, field: string): Set<string> {
-	return new Set(
-		Object.entries(props)
-			.filter(([_, prop]) => field in (prop as object) && (prop as Record<string, unknown>)[field] === true)
-			.map(([key]) => key),
 	)
 }

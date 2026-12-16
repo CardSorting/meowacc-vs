@@ -6,6 +6,7 @@ import { useState } from "react"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { StateServiceClient } from "@/services/grpc-client"
 import { TabButton } from "@/components/common/TabButton"
+import { validateApiConfiguration } from "@/utils/validate"
 import ApiOptions from "../ApiOptions"
 import Section from "../Section"
 import { syncModeConfigurations } from "../utils/providerUtils"
@@ -19,6 +20,8 @@ const ApiConfigurationSection = ({ renderSectionHeader }: ApiConfigurationSectio
 	const { planActSeparateModelsSetting, mode, apiConfiguration } = useExtensionState()
 	const [currentTab, setCurrentTab] = useState<Mode>(mode)
 	const { handleFieldsChange } = useApiConfigurationHandlers()
+	const activeMode = planActSeparateModelsSetting ? currentTab : mode
+	const apiErrorMessage = validateApiConfiguration(activeMode, apiConfiguration)
 	return (
 		<div>
 			{renderSectionHeader?.("api-config")}
@@ -51,11 +54,11 @@ const ApiConfigurationSection = ({ renderSectionHeader }: ApiConfigurationSectio
 
 						{/* Content container */}
 						<div className="-mb-3">
-							<ApiOptions currentMode={currentTab} showModelOptions={true} />
+							<ApiOptions apiErrorMessage={apiErrorMessage} currentMode={currentTab} showModelOptions={true} />
 						</div>
 					</div>
 				) : (
-					<ApiOptions currentMode={mode} showModelOptions={true} />
+					<ApiOptions apiErrorMessage={apiErrorMessage} currentMode={mode} showModelOptions={true} />
 				)}
 
 				<div className="mb-[5px]">

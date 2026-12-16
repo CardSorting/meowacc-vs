@@ -1,7 +1,7 @@
 /** [LAYER: CORE] */
+import { getHostProvider } from "@domain/interfaces/index"
 import type { IController } from "@core/controller/types"
 import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import { Empty, type EmptyRequest, type String as ProtoString, type StringRequest } from "@shared/proto/dietcode/common"
 import type { DietCodeMessage, ShowWebviewEvent } from "@shared/proto/dietcode/ui"
 
@@ -18,7 +18,7 @@ export async function openUrl(
 	_controller: IController,
 	request: StringRequest,
 ): Promise<Empty> {
-	await HostProvider.env.openExternal(request)
+	await getHostProvider().hostBridge.envClient.openExternal(request)
 	return Empty.create({})
 }
 

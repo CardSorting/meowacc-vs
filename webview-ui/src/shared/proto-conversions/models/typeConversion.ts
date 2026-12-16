@@ -1,18 +1,12 @@
 /** [LAYER: UI] */
-import { LiteLLMModelInfo, ModelInfo, OcaModelInfo, OpenAiCompatibleModelInfo } from "@shared/api"
-import {
-	OpenRouterModelInfo,
-	LiteLLMModelInfo as ProtoLiteLLMModelInfo,
-	OcaModelInfo as ProtoOcaModelInfo,
-	OpenAiCompatibleModelInfo as ProtoOpenAiCompatibleModelInfo,
-	ThinkingConfig,
-} from "@shared/proto/dietcode/models"
+import type { ModelInfo } from "@shared/api"
+import { OpenRouterModelInfo, ThinkingConfig } from "@shared/proto/dietcode/models"
 
 /**
  * Convert protobuf ThinkingConfig to application ThinkingConfig
  * Converts empty arrays to undefined for optional fields
  */
-function convertThinkingConfig(protoConfig: ThinkingConfig | undefined): ModelInfo["thinkingConfig"] | undefined {
+export function convertThinkingConfig(protoConfig: ThinkingConfig | undefined): ModelInfo["thinkingConfig"] | undefined {
 	if (!protoConfig) {
 		return undefined
 	}

@@ -4,7 +4,7 @@
 This file is the direct operational entrypoint for any autonomous coding agent, pair-programming assistant, or automated workflow encountering **MEOWACC-VS**, the VS Code extension uniting **ProtoBus & HostBridge**, the **LUMI Sidebar React Webview**, and the **HEAV3NS-MICRO** Rust runtime.
 
 <!-- joy:begin agents -->
-## Joyzoning — architecture protocol (HEAV3NS-JOY 1.0.0)
+## Joyzoning — architecture protocol (MEOW-JOY 0.1.0)
 
 Every source file belongs to exactly one zone, tagged in its first 10,000 characters
 (`// [LAYER: DOMAIN]`, `// [LAYER: CORE]`, `<!-- [LAYER: UI] -->` …) and matching its folder.
@@ -21,10 +21,10 @@ Also: relative imports use at most 3 `../`; no runtime import cycles (`SPI-201`)
 non-generated source files stay strictly under 800 lines (`SPI-203`). Build producers (`plumbing` → `domain` → `infrastructure`) before consumers (`core` → `ui`).
 
 ### Loop (cheap in tokens)
-1. Before editing: `npx -y heav3ns-joy@1.0.0 check . --phase pre-edit --scope <file> --neighborhood 1 --format compact`
-2. After editing: `npx -y heav3ns-joy@1.0.0 check . --phase post-edit --scope <file> --format compact`
+1. Before editing: `meow-joy check . --phase pre-edit --scope <file> --format compact`
+2. After editing: `meow-joy check . --phase post-edit --scope <file> --format compact`
 3. Exit `0` = done (`[INFO]` is optional) · `1` = fix each blocking finding · `2` = you mis-invoked the tool (never treat as success).
-4. Explain any code: `npx -y heav3ns-joy@1.0.0 check --explain SPI-206`.
+4. Explain any code: `meow-joy explain SPI-206`. Fix headers: `meow-joy heal . --dry-run`, review, then apply.
 5. Never weaken `stability.config.json` to make a check pass; report the finding instead. Stop after 3 failed attempts on one finding.
 <!-- joy:end agents -->
 
@@ -68,6 +68,7 @@ npm test
 # 3. LUMI React webview test suite
 npm run test:webview
 
-# 4. Strict Joyzoning & Spider audit (must exit 0)
-node /Users/bozoegg/Desktop/HEAV3NS-JOY/bin/joy-check.mjs . --theme strict
+# 4. Unified 5-pillar MEOW-JOY audit & doctor (must exit 0)
+/Users/bozoegg/Desktop/MEOW-JOY/target/release/meow-joy doctor .
+/Users/bozoegg/Desktop/MEOW-JOY/target/release/meow-joy check . --rot --theme zenith
 ```

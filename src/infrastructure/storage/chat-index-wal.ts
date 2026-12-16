@@ -3,10 +3,10 @@ import * as fs from "node:fs"
 import * as path from "node:path"
 import type { HistoryItem } from "@domain/messages-dietcode"
 import { Logger } from "@infrastructure/logger"
+import { type ChatIndexWalRecord, type ChatIndexWalRecordPayload, encodeWalLine, streamReplayWalFileSync } from "./chat-wal-codec"
 import {
 	atomicBackupExisting,
 	atomicWriteFile,
-	crc32Hex,
 	decodeShardEnvelopeSync,
 	diskFreeBytes,
 	encodeShardEnvelopeSync,
@@ -32,23 +32,7 @@ import {
  */
 
 const SNAPSHOT_VERSION = 1
-const STREAM_CHUNK_BYTES = 64 * 1024
-const MAX_WAL_LINE_BYTES = 4 * 1024 * 1024 // 4 MiB guard against corrupt newline-free files
 const DEFAULT_MIN_FREE_DISK_BYTES = 64 * 1024 * 1024 // 64 MiB safety floor
-const CRC_PREFIX = '{"crc":"'
-const CRC_MID = '","body":'
-
-type ChatIndexWalRecordPayload =
-	| { op: "upsert"; item: HistoryItem; evictedIds?: string[] }
-	| { op: "favorite"; id: string; isFavorited: boolean }
-	| { op: "size"; id: string; size: number }
-	| { op: "delete"; ids: string[] }
-	| { op: "clear" }
-
-type ChatIndexWalRecord = ChatIndexWalRecordPayload & {
-	seq: number
-	ts: number
-}
 
 interface IndexSnapshotPayload {
 	version: number
@@ -81,49 +65,6 @@ interface DiskFingerprint {
 	snapshotSig: string
 	walSig: string
 	sealedSig: string
-}
-
-function encodeWalLine(record: ChatIndexWalRecord): string {
-	const body = JSON.stringify(record)
-	const crc = crc32Hex(body)
-	return `${CRC_PREFIX}${crc}${CRC_MID}${body}}\n`
-}
-
-function decodeWalLine(rawLine: string): { record?: ChatIndexWalRecord; crcMismatch?: boolean } {
-	if (rawLine.startsWith(CRC_PREFIX)) {
-		const expectedCrc = rawLine.slice(CRC_PREFIX.length, CRC_PREFIX.length + 8)
-		const midStart = CRC_PREFIX.length + 8
-		if (
-			rawLine.slice(midStart, midStart + CRC_MID.length) !== CRC_MID ||
-			!rawLine.endsWith("}")
-		) {
-			return { crcMismatch: true }
-		}
-		const bodyStr = rawLine.slice(midStart + CRC_MID.length, -1)
-		if (crc32Hex(bodyStr) !== expectedCrc) {
-			return { crcMismatch: true }
-		}
-		try {
-			const parsed = JSON.parse(bodyStr) as ChatIndexWalRecord
-			if (!parsed || typeof parsed !== "object" || typeof parsed.op !== "string" || typeof parsed.seq !== "number") {
-				return { crcMismatch: true }
-			}
-			return { record: parsed }
-		} catch {
-			return { crcMismatch: true }
-		}
-	}
-
-	// 100% backwards-compatible decoding for legacy unframed JSONL WAL lines
-	try {
-		const parsed = JSON.parse(rawLine) as ChatIndexWalRecord
-		if (!parsed || typeof parsed !== "object" || typeof parsed.op !== "string" || typeof parsed.seq !== "number") {
-			return {}
-		}
-		return { record: parsed }
-	} catch {
-		return {}
-	}
 }
 
 export class ChatIndexWal {
@@ -445,132 +386,24 @@ export class ChatIndexWal {
 		}
 	}
 
-	/**
-	 * Streams a WAL file in bounded 64 KiB chunks (zero full-file buffer allocation),
-	 * verifying IEEE CRC32 on framed lines and truncating any torn or CRC-corrupt tail
-	 * at the exact last valid byte offset.
-	 */
 	private replayWalFileStreamingSync(filePath: string, countTowardActiveWal: boolean, allowTruncate: boolean): void {
-		if (!fs.existsSync(filePath)) {
-			return
-		}
-		let fd: number | undefined
-		let fileSize = 0
-		let validOffset = 0
-		let truncated = false
-		let repairTrailingNewline = false
-
-		try {
-			fd = fs.openSync(filePath, "r")
-			fileSize = fs.fstatSync(fd).size
-			if (fileSize === 0) {
-				return
-			}
-
-			const chunk = Buffer.allocUnsafe(STREAM_CHUNK_BYTES)
-			let carryover: Buffer = Buffer.alloc(0)
-			let carryoverFileOffset = 0
-			let fileCursor = 0
-
-			const processLine = (lineBuf: Buffer, nextFileOffset: number): boolean => {
-				const rawLine = lineBuf.toString("utf8").trim()
-				if (!rawLine) {
-					validOffset = nextFileOffset
-					return true
-				}
-				const decoded = decodeWalLine(rawLine)
-				if (!decoded.record) {
-					if (decoded.crcMismatch) {
-						this.corruptWalRecords += 1
-					}
-					truncated = true
-					return false
-				}
-				const record = decoded.record
-				if (record.seq > this.durableSeq) {
-					this.applyRecordInMemory(record)
-					this.durableSeq = record.seq
-					this.replayedRecords += 1
-				}
-				if (countTowardActiveWal) {
-					this.walRecordsSinceCompaction += 1
-				}
-				validOffset = nextFileOffset
-				return true
-			}
-
-			while (fileCursor < fileSize && !truncated) {
-				const bytesRead = fs.readSync(fd, chunk, 0, STREAM_CHUNK_BYTES, fileCursor)
-				if (bytesRead <= 0) {
-					break
-				}
-				const slice = chunk.subarray(0, bytesRead)
-				const combined = carryover.length > 0 ? Buffer.concat([carryover, slice]) : slice
-				let pos = 0
-
-				while (pos < combined.length) {
-					const nlIdx = combined.indexOf(0x0a, pos)
-					if (nlIdx === -1) {
-						break
-					}
-					const lineBuf = combined.subarray(pos, nlIdx)
-					const nextFileOffset = carryoverFileOffset + nlIdx + 1
-					if (!processLine(lineBuf, nextFileOffset)) {
-						break
-					}
-					pos = nlIdx + 1
-				}
-
-				if (truncated) {
-					break
-				}
-
-				if (pos < combined.length) {
-					const remaining = combined.subarray(pos)
-					if (remaining.length > MAX_WAL_LINE_BYTES) {
-						this.corruptWalRecords += 1
-						truncated = true
-						break
-					}
-					carryover = Buffer.from(remaining)
-					carryoverFileOffset = carryoverFileOffset + pos
-				} else {
-					carryover = Buffer.alloc(0)
-					carryoverFileOffset = fileCursor + bytesRead
-				}
-
-				fileCursor += bytesRead
-			}
-
-			// Final unterminated line (EOF reached without trailing newline)
-			if (!truncated && carryover.length > 0 && processLine(carryover, fileSize)) {
-				repairTrailingNewline = true
-			}
-		} finally {
-			if (fd !== undefined) {
-				try {
-					fs.closeSync(fd)
-				} catch {
-					// Ignore
-				}
-			}
-		}
-
-		if (truncated && allowTruncate && validOffset < fileSize) {
-			const lostBytes = fileSize - validOffset
-			try {
-				fs.truncateSync(filePath, validOffset)
+		streamReplayWalFileSync(filePath, countTowardActiveWal, allowTruncate, {
+			getDurableSeq: () => this.durableSeq,
+			onRecord: (record) => {
+				this.applyRecordInMemory(record)
+				this.durableSeq = record.seq
+				this.replayedRecords += 1
+			},
+			onActiveWalRecord: () => {
+				this.walRecordsSinceCompaction += 1
+			},
+			onCorruptRecord: () => {
+				this.corruptWalRecords += 1
+			},
+			onTruncatedTail: (lostBytes) => {
 				this.truncatedTornTailBytes += lostBytes
-			} catch (error) {
-				Logger.warn(`[ChatIndexWal] Failed to truncate torn WAL tail at ${filePath}:`, error)
-			}
-		} else if (repairTrailingNewline && allowTruncate) {
-			try {
-				fs.appendFileSync(filePath, "\n", "utf8")
-			} catch (error) {
-				Logger.warn(`[ChatIndexWal] Failed to repair missing trailing newline at ${filePath}:`, error)
-			}
-		}
+			},
+		})
 	}
 
 	private applyRecordInMemory(record: ChatIndexWalRecord): void {

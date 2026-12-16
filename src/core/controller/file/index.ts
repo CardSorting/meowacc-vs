@@ -1,13 +1,12 @@
 /** [LAYER: CORE] */
+import { getHostProvider, getSecurityGuard } from "@domain/interfaces/index"
 import { execFile } from "node:child_process"
 import * as fs from "node:fs/promises"
 import * as path from "node:path"
 import { promisify } from "node:util"
 import type { IController } from "@core/controller/types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
 import { BooleanResponse, Empty, type BooleanRequest, type StringRequest, StringArrays } from "@shared/proto/dietcode/common"
-import { resolveSafeWorkspacePath } from "@infrastructure/security"
 import {
 	type FileSearchRequest,
 	FileSearchResults,
@@ -22,7 +21,7 @@ const execFileAsync = promisify(execFile)
 
 async function getPrimaryWorkspaceRoot(): Promise<string> {
 	try {
-		const ws = await HostProvider.workspace.getWorkspacePaths({})
+		const ws = await getHostProvider().hostBridge.workspaceClient.getWorkspacePaths({})
 		return ws.paths?.[0] || process.cwd()
 	} catch {
 		return process.cwd()
@@ -30,20 +29,20 @@ async function getPrimaryWorkspaceRoot(): Promise<string> {
 }
 
 export async function copyToClipboard(_controller: IController, request: StringRequest): Promise<Empty> {
-	await HostProvider.env.clipboardWriteText(request)
+	await getHostProvider().hostBridge.envClient.clipboardWriteText(request)
 	return Empty.create({})
 }
 
 export async function openFile(_controller: IController, request: StringRequest): Promise<Empty> {
-	await HostProvider.window.openFile({ filePath: request.value })
+	await getHostProvider().hostBridge.windowClient.openFile({ filePath: request.value })
 	return Empty.create({})
 }
 
 export async function openImage(_controller: IController, request: StringRequest): Promise<Empty> {
 	if (/^https?:/i.test(request.value)) {
-		await HostProvider.env.openExternal(request)
+		await getHostProvider().hostBridge.envClient.openExternal(request)
 	} else {
-		await HostProvider.window.openFile({ filePath: request.value })
+		await getHostProvider().hostBridge.windowClient.openFile({ filePath: request.value })
 	}
 	return Empty.create({})
 }
@@ -64,7 +63,7 @@ export async function openMention(controller: IController, request: StringReques
 		return Empty.create({})
 	}
 	if (/^https?:/i.test(value)) {
-		await HostProvider.env.openExternal({ value })
+		await getHostProvider().hostBridge.envClient.openExternal({ value })
 		return Empty.create({})
 	}
 	if (value === "git-changes") {
@@ -82,7 +81,7 @@ export async function openMention(controller: IController, request: StringReques
 				const d = await rt.request<{ diff?: string; content?: string }>("changes.read", { path: f.path }).catch(() => undefined)
 				diffs.push(`=== ${f.path} (${f.status ?? "modified"}) ===\n${d?.diff ?? d?.content ?? ""}`)
 			}
-			await HostProvider.window.openDiff({
+			await getHostProvider().hostBridge.windowClient.openDiff({
 				title: "Git Working Changes",
 				content: diffs.length > 0 ? diffs.join("\n\n") : "No uncommitted changes.",
 				language: "diff",
@@ -94,7 +93,7 @@ export async function openMention(controller: IController, request: StringReques
 		const rt = await controller.ensureRuntime()
 		if (rt) {
 			const res = await rt.request<{ diff?: string; content?: string }>("git.show", { commit: value }).catch(() => undefined)
-			await HostProvider.window.openDiff({
+			await getHostProvider().hostBridge.windowClient.openDiff({
 				title: `Commit ${value.slice(0, 8)}`,
 				content: res?.diff ?? res?.content ?? `Commit ${value}`,
 				language: "diff",
@@ -153,7 +152,7 @@ export async function searchCommits(controller: IController, request: StringRequ
 }
 
 export async function selectFiles(_controller: IController, request: BooleanRequest): Promise<StringArrays> {
-	const res = await HostProvider.window.showOpenDialog({
+	const res = await getHostProvider().hostBridge.windowClient.showOpenDialog({
 		canSelectMany: true,
 		fileExtensions: request.value ? ["png", "jpg", "jpeg", "webp", "gif", "svg"] : [],
 	})
@@ -271,7 +270,7 @@ export async function openDiskConversationHistory(controller: IController, reque
 
 export async function ifFileExistsRelativePath(_controller: IController, request: StringRequest): Promise<BooleanResponse> {
 	const root = await getPrimaryWorkspaceRoot()
-	const safeTarget = await resolveSafeWorkspacePath(root, request.value)
+	const safeTarget = await getSecurityGuard().resolveSafeWorkspacePath(root, request.value)
 	if (!safeTarget) {
 		return BooleanResponse.create({ value: false })
 	}
@@ -287,13 +286,13 @@ export async function openFileRelativePath(_controller: IController, request: St
 	const root = await getPrimaryWorkspaceRoot()
 	let target = request.value
 	if (!path.isAbsolute(request.value)) {
-		const safeTarget = await resolveSafeWorkspacePath(root, request.value)
+		const safeTarget = await getSecurityGuard().resolveSafeWorkspacePath(root, request.value)
 		if (!safeTarget) {
 			throw new RpcError(RpcErrorCode.PERMISSION_DENIED, "Path escapes workspace boundary")
 		}
 		target = safeTarget
 	}
-	await HostProvider.window.openFile({ filePath: target })
+	await getHostProvider().hostBridge.windowClient.openFile({ filePath: target })
 	return Empty.create({})
 }
 

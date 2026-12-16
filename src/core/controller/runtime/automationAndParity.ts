@@ -1,7 +1,7 @@
 /** [LAYER: CORE] */
+import { getHostProvider } from "@domain/interfaces/index"
 import type { IController } from "@core/controller/types"
 import type { RpcContext } from "@domain/rpc-types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
 import type { EmptyRequest, StringRequest } from "@shared/proto/dietcode/common"
 import type {
@@ -177,7 +177,7 @@ export async function runGitRemoteAction(
 		try {
 			const parsed = JSON.parse(res.json) as { openUrl?: string }
 			if (parsed.openUrl && /^https?:\/\//i.test(parsed.openUrl)) {
-				await HostProvider.env.openExternal({ value: parsed.openUrl }).catch(() => undefined)
+				await getHostProvider().hostBridge.envClient.openExternal({ value: parsed.openUrl }).catch(() => undefined)
 			}
 		} catch {
 			// Ignore malformed sign-in payload

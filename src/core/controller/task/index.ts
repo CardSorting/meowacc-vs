@@ -1,8 +1,8 @@
 /** [LAYER: CORE] */
+import { getHostProvider } from "@domain/interfaces/index"
 import type { IController } from "@core/controller/types"
 import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
 import type { RuntimeCheckpointPreview } from "@domain/runtime-types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import {
 	Empty,
 	type EmptyRequest,
@@ -92,7 +92,7 @@ export async function taskCompletionViewChanges(controller: IController, request
 			.request<RuntimeCheckpointPreview>("checkpoint.preview", { id: snapshotId })
 			.catch(() => undefined)
 		if (preview?.diff?.trim()) {
-			await HostProvider.window.openDiff({
+			await getHostProvider().hostBridge.windowClient.openDiff({
 				title: `Task Changes (${snapshotId})`,
 				content: preview.diff,
 				language: "diff",
@@ -109,7 +109,7 @@ export async function taskCompletionViewChanges(controller: IController, request
 		.catch(() => undefined)
 	const files = changes?.entries ?? changes?.files ?? []
 	if (files.length === 0) {
-		await HostProvider.window.openDiff({
+		await getHostProvider().hostBridge.windowClient.openDiff({
 			title: "Task Changes",
 			content: "No modified workspace files found.",
 			language: "diff",
@@ -122,7 +122,7 @@ export async function taskCompletionViewChanges(controller: IController, request
 		const readRes = await rt.request<{ diff?: string; content?: string }>("changes.read", { path: f.path }).catch(() => undefined)
 		diffs.push(`=== ${f.path} (${f.status ?? "modified"}) ===\n${readRes?.diff ?? readRes?.content ?? ""}`)
 	}
-	await HostProvider.window.openDiff({
+	await getHostProvider().hostBridge.windowClient.openDiff({
 		title: "Task Workspace Changes",
 		content: diffs.join("\n\n"),
 		language: "diff",
@@ -202,7 +202,7 @@ export async function streamExplainChanges(
 	}
 
 	if (sections.length > 0 && !context?.signal?.aborted) {
-		await HostProvider.window
+		await getHostProvider().hostBridge.windowClient
 			.openDiff({
 				title: "MEOWACC Explain Changes",
 				content: `# Workspace Changes Walkthrough (${filesTotal} file(s))\n\n${sections.join("\n\n")}`,

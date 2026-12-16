@@ -1,11 +1,12 @@
 /** [LAYER: INFRASTRUCTURE] */
+import type { IMeowAccDiffContentProvider } from "@domain/interfaces/index"
 import * as vscode from "vscode"
 
 export const MEOWACC_DIFF_SCHEME = "meowacc-diff"
 
 const MAX_CACHED_DOCUMENTS = 64
 
-class MeowAccDiffContentProvider implements vscode.TextDocumentContentProvider {
+class MeowAccDiffContentProvider implements vscode.TextDocumentContentProvider, IMeowAccDiffContentProvider {
 	private readonly documents = new Map<string, string>()
 	private readonly emitter = new vscode.EventEmitter<vscode.Uri>()
 	public readonly onDidChange = this.emitter.event

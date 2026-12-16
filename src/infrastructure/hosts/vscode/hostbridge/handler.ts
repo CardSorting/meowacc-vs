@@ -1,4 +1,5 @@
 // [LAYER: INFRASTRUCTURE]
+import type { IHostBridgeRpcHandler } from "@domain/interfaces/index"
 import type { StreamingCallbacks } from "@domain/host-provider-types"
 import { RpcRequestRegistry } from "@plumbing/rpc-request-registry"
 import type { StreamingResponseHandler } from "@domain/rpc-types"
@@ -26,7 +27,7 @@ export interface HostUnaryCallOptions {
  * Routes typed `host.*` service calls to the registered IDE implementation
  * with structured errors, optional unary deadlines, sync-throw isolation, and AbortSignal cancellation.
  */
-export class HostBridgeRpcHandler {
+export class HostBridgeRpcHandler implements IHostBridgeRpcHandler {
 	private readonly registry = new RpcRequestRegistry()
 
 	constructor(private readonly serviceHandlers: Record<string, HostServiceHandlerConfig>) {}

@@ -1,7 +1,7 @@
 /** [LAYER: CORE] */
+import { getHostProvider } from "@domain/interfaces/index"
 import type { IController } from "@core/controller/types"
 import type { RuntimeCheckpointPreview } from "@domain/runtime-types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import type { CheckpointRestoreRequest } from "@shared/proto/dietcode/checkpoints"
 import { Empty, type Int64Request } from "@shared/proto/dietcode/common"
 
@@ -13,7 +13,7 @@ export async function checkpointDiff(controller: IController, request: Int64Requ
 
 	const snapshotId = await controller.resolveCheckpointIdForTs(request.value)
 	if (!snapshotId) {
-		await HostProvider.window.openDiff({
+		await getHostProvider().hostBridge.windowClient.openDiff({
 			title: "Checkpoint Diff",
 			content: "No checkpoint snapshot available for this turn.",
 			language: "diff",
@@ -25,7 +25,7 @@ export async function checkpointDiff(controller: IController, request: Int64Requ
 		.request<RuntimeCheckpointPreview>("checkpoint.preview", { id: snapshotId })
 		.catch(() => undefined)
 	const diffText = preview?.diff?.trim() ? preview.diff : "No file changes recorded since this checkpoint."
-	await HostProvider.window.openDiff({
+	await getHostProvider().hostBridge.windowClient.openDiff({
 		title: `Checkpoint Diff (${snapshotId})`,
 		content: diffText,
 		language: "diff",

@@ -1,8 +1,7 @@
 /** [LAYER: UI] */
 import { DEFAULT_AUTO_APPROVAL_SETTINGS } from "@shared/AutoApprovalSettings"
-import { type ApiConfiguration, cloudflareModels } from "@shared/api"
+import { cloudflareModels } from "@shared/api"
 import type { DietCodeMessage } from "@shared/ExtensionMessage"
-import type { HistoryItem } from "@shared/HistoryItem"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useEffect, useMemo, useState } from "react"
 import { ExtensionStateContext, useExtensionState } from "@/context/ExtensionStateContext"

@@ -73,6 +73,7 @@ export interface ILogger {
 	log(message: string, ...args: unknown[]): void
 	debug(message: string, ...args: unknown[]): void
 	trace(message: string, ...args: unknown[]): void
+	registerSecret(secret: string): () => void
 }
 
 export interface IWebviewProvider {
@@ -138,6 +139,81 @@ export interface IStorageContext {
 	readonly dataDir: string
 	readonly workspaceStoragePath: string
 	flushAll(): Promise<void>
+}
+
+export interface IHostBridgeRpcHandler {
+	handleUnary<TResponse = unknown>(
+		service: string,
+		method: string,
+		request: unknown,
+		options?: { timeoutMs?: number },
+	): Promise<TResponse>
+	cancelRequest(requestId: string): boolean
+	dispose(): void
+}
+
+export interface IHostServiceRegistry {
+	isStreamingMethod(methodName: string): boolean
+	handleRequest(methodName: string, message: unknown): Promise<unknown>
+}
+
+export interface IMeowAccDiffContentProvider {
+	dispose(): void
+}
+
+export interface ISecurityGuard {
+	resolveSafeWorkspacePath(workspaceRoot: string, userPath: string): Promise<string | null>
+	assertPublicHttpUrl(rawUrl: string): Promise<URL>
+	assertSafeBrowserCdpUrl(rawUrl: string): Promise<URL>
+	readBoundedText(response: Response, maxBytes?: number): Promise<string>
+	assertSafeGitPath(filePath: string, label?: string): string
+	assertSafeGitRef(ref: string, label?: string): string
+}
+
+const NOOP_LOGGER: ILogger = {
+	error() {},
+	warn() {},
+	info() {},
+	log() {},
+	debug() {},
+	trace() {},
+	registerSecret() {
+		return () => {}
+	},
+}
+
+let activeDomainLogger: ILogger = NOOP_LOGGER
+let activeDomainHostProvider: IHostProvider | null = null
+let activeDomainSecurityGuard: ISecurityGuard | null = null
+
+export function registerDomainLogger(logger: ILogger): void {
+	activeDomainLogger = logger
+}
+
+export function getDomainLogger(): ILogger {
+	return activeDomainLogger
+}
+
+export function registerDomainHostProvider(provider: IHostProvider | null): void {
+	activeDomainHostProvider = provider
+}
+
+export function getHostProvider(): IHostProvider {
+	if (!activeDomainHostProvider) {
+		throw new Error("HostProvider is not initialized. Call HostProvider.initialize() first.")
+	}
+	return activeDomainHostProvider
+}
+
+export function registerDomainSecurityGuard(guard: ISecurityGuard): void {
+	activeDomainSecurityGuard = guard
+}
+
+export function getSecurityGuard(): ISecurityGuard {
+	if (!activeDomainSecurityGuard) {
+		throw new Error("SecurityGuard is not registered.")
+	}
+	return activeDomainSecurityGuard
 }
 
 export type { IHeav3nsRuntimeClient }

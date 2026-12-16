@@ -1,4 +1,5 @@
 /** [LAYER: INFRASTRUCTURE] */
+import { registerDomainSecurityGuard } from "@domain/interfaces/index"
 import * as dns from "node:dns/promises"
 import * as fs from "node:fs/promises"
 import * as net from "node:net"
@@ -245,3 +246,12 @@ export async function resolveSafeWorkspacePath(root: string, relPath: string): P
 		}
 	}
 }
+
+registerDomainSecurityGuard({
+	resolveSafeWorkspacePath,
+	assertPublicHttpUrl,
+	assertSafeBrowserCdpUrl,
+	readBoundedText,
+	assertSafeGitPath,
+	assertSafeGitRef,
+})

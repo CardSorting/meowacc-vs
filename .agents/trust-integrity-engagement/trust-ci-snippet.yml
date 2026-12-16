@@ -1,0 +1,17 @@
+# Reference CI job for continuous TRUST & INTEGRITY assurance (copy into .github/workflows/)
+# Pin actions to full 40-char commit SHAs per SEC-401.
+name: trust-integrity-assurance
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  trust-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Run MEOW-JOY Trust & Integrity Scan
+        run: |
+          meow-joy trust scan . --mode full-audit --format sarif > trust-results.sarif
+          meow-joy trust report . --audience executive --out trust-executive.md

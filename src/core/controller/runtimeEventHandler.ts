@@ -1,4 +1,5 @@
 // [LAYER: CORE]
+import { getDomainLogger, getHostProvider } from "@domain/interfaces/index"
 import type { ExecutionTelemetryTracker } from "@core/runtime/executionTelemetryTracker"
 import {
 	extractReceiptMetrics,
@@ -13,10 +14,8 @@ import type {
 	RuntimeRunPayload,
 } from "@domain/runtime-types"
 import type { WalkthroughProjectionDelta, WalkthroughProjectionStore } from "@core/runtime/walkthroughProjection"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import type { DietCodeMessage, HistoryItem } from "@domain/messages-dietcode"
 import { RuntimeEventMessage } from "@shared/proto/dietcode/runtime"
-import { Logger } from "@infrastructure/logger"
 import type { IStorageContext } from "@domain/interfaces/index"
 import { resolveExecutionPosture } from "./providerMapping"
 import { applyRuntimeModelSelectionToStorage } from "./runtimeSync"
@@ -107,8 +106,8 @@ export async function processRuntimeEvent(ctx: RuntimeEventContext, event: Runti
 	}
 
 	if (event.event === "browser" && event.url) {
-		await HostProvider.env.openExternal({ value: event.url }).catch((err) => {
-			Logger.warn("[Controller] Failed to open OAuth URL:", err)
+		await getHostProvider().hostBridge.envClient.openExternal({ value: event.url }).catch((err) => {
+			getDomainLogger().warn("[Controller] Failed to open OAuth URL:", err)
 		})
 		return
 	}
@@ -287,7 +286,7 @@ export async function processRuntimeEvent(ctx: RuntimeEventContext, event: Runti
 
 	if (event.type === "deprecation.notice" && event.payload) {
 		const notice = event.payload as { method?: string; replacement?: string; message?: string }
-		Logger.warn(
+		getDomainLogger().warn(
 			"[Runtime] Deprecation notice:",
 			notice.message ?? `${notice.method ?? "unknown"} -> ${notice.replacement ?? ""}`,
 		)

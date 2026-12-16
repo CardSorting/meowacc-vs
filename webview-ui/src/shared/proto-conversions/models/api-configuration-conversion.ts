@@ -6,6 +6,7 @@ import {
 	ThinkingConfig,
 } from "@shared/proto/dietcode/models"
 import { ApiConfiguration, ApiProvider, ModelInfo } from "../../api"
+import { convertThinkingConfig as convertProtoToThinkingConfig } from "./typeConversion"
 
 // Convert application ThinkingConfig to proto ThinkingConfig
 function convertThinkingConfigToProto(config: ModelInfo["thinkingConfig"]): ThinkingConfig | undefined {
@@ -20,18 +21,7 @@ function convertThinkingConfigToProto(config: ModelInfo["thinkingConfig"]): Thin
 	}
 }
 
-// Convert proto ThinkingConfig to application ThinkingConfig
-function convertProtoToThinkingConfig(config: ThinkingConfig | undefined): ModelInfo["thinkingConfig"] | undefined {
-	if (!config) {
-		return undefined
-	}
-
-	return {
-		maxBudget: config.maxBudget,
-		outputPrice: config.outputPrice,
-		outputPriceTiers: config.outputPriceTiers.length > 0 ? config.outputPriceTiers : undefined,
-	}
-}
+// Convert proto ThinkingConfig to application ThinkingConfig via shared typeConversion helper
 
 // Convert application ModelInfo to proto OpenRouterModelInfo
 function convertModelInfoToProtoOpenRouter(info: ModelInfo | undefined): OpenRouterModelInfo | undefined {

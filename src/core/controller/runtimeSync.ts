@@ -1,4 +1,5 @@
 /** [LAYER: CORE] */
+import { getDomainLogger } from "@domain/interfaces/index"
 import type {
 	ExecutionPostureSlug,
 	IHeav3nsRuntimeClient,
@@ -7,7 +8,6 @@ import type {
 } from "@domain/runtime-types"
 import { AuthState, UserInfo } from "@shared/proto/dietcode/account"
 import type { SubscriptionManager } from "@core/rpc/index"
-import { Logger } from "@infrastructure/logger"
 import type { IStorageContext } from "@domain/interfaces/index"
 import {
 	normalizeProviderId,
@@ -33,7 +33,7 @@ export async function syncApiConfiguration(
 			const runtimeProvider = SECRET_KEY_TO_RUNTIME_PROVIDER[key]
 			if (typeof val === "string" && val.length > 0) {
 				await storage.secrets.update(key, val)
-				Logger.registerSecret(val)
+				getDomainLogger().registerSecret(val)
 				if (runtimeProvider) {
 					const rt = await ensureRuntime()
 					await rt?.request("provider.saveKey", { provider: runtimeProvider, apiKey: val, persist: true }).catch(() => undefined)
@@ -82,7 +82,7 @@ export async function syncApiConfiguration(
 				...(typeof model === "string" && model ? { model } : {}),
 				...(typeof reasoning === "string" && reasoning ? { reasoningEffort: reasoning } : {}),
 			})
-			.catch((err) => Logger.warn("[Controller] models.select sync warning:", err))
+			.catch((err) => getDomainLogger().warn("[Controller] models.select sync warning:", err))
 	}
 }
 

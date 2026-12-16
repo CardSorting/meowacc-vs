@@ -1,5 +1,6 @@
 /** [LAYER: INFRASTRUCTURE] */
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process"
+import { subscribeSetListener } from "@plumbing/clone"
 import { Logger } from "@infrastructure/logger"
 import type {
 	IHeav3nsRuntimeClient,
@@ -197,10 +198,7 @@ export class Heav3nsRuntimeClient implements IHeav3nsRuntimeClient {
 	}
 
 	public onEvent(listener: (event: RuntimePushEvent) => void): () => void {
-		this.listeners.add(listener)
-		return () => {
-			this.listeners.delete(listener)
-		}
+		return subscribeSetListener(this.listeners, listener)
 	}
 
 	private emitEvent(event: RuntimePushEvent): void {

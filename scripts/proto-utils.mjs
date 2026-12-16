@@ -25,6 +25,10 @@ export function getFqn(name) {
 	return typeNameToFQN.get(name)
 }
 
+export function sortedEntries(record) {
+	return Object.entries(record).sort(([a], [b]) => a.localeCompare(b))
+}
+
 export async function loadServicesFromProtoDescriptor(descriptorPath = DESCRIPTOR_SET) {
 	typeNameToFQN.clear()
 	const descriptorBuffer = await fs.readFile(descriptorPath)

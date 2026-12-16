@@ -1,4 +1,5 @@
 // [LAYER: INFRASTRUCTURE]
+import type { IHostServiceRegistry } from "@domain/interfaces/index"
 import type { StreamingResponseHandler } from "@domain/rpc-types"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
 
@@ -18,7 +19,7 @@ export interface HostMethodMetadata {
 /**
  * Per-service method registry for HostBridge handlers (WindowService, WorkspaceService, EnvService, ...).
  */
-export class HostServiceRegistry {
+export class HostServiceRegistry implements IHostServiceRegistry {
 	private readonly unaryHandlers = new Map<string, HostUnaryHandler>()
 	private readonly streamingHandlers = new Map<string, HostStreamingHandler>()
 	private readonly metadata = new Map<string, HostMethodMetadata>()

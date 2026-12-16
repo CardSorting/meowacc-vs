@@ -2,7 +2,6 @@
 import type { AuditSnapshotSource } from "./auditMessages"
 import { hasAuditScoreRegression } from "./auditRegression"
 import { hasCriticalViolations, partitionViolationsBySeverity } from "./auditSeverity"
-import { formatViolationLabel } from "./taskAuditUtils"
 import type { TaskAuditMetadata } from "./types"
 
 /** Returns violations present in both audit snapshots (persistent drift). */

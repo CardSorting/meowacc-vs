@@ -1,10 +1,7 @@
 <!-- [LAYER: UI] -->
 # LUMI UX — Webview Developer Reference
 
-The sidebar presents as **LUMI** to users. This file is a quick reference for engineers working in `webview-ui/`. Full documentation lives in the repo docs site:
-
-- **[User Interface Design](../../docs/USER_INTERFACE_DESIGN.md)** — product philosophy, terminology, contributor guidelines
-- **[LUMI UX Implementation](../../docs/MIRA_UX_IMPLEMENTATION.md)** — APIs, file map, wiring checklist
+The sidebar presents as **LUMI** to users. This file is a quick reference for engineers working in `webview-ui/` (see also [Settings Architecture](../src/components/settings/README.md)).
 
 ---
 
@@ -29,9 +26,8 @@ Secondary filter: **Does this interface reduce tension?**
 | Task | File |
 | :--- | :--- |
 | Add conversational copy | `src/copy/lumiVoice.ts` |
-| Placeholders / completion silence | `pickChatPlaceholder`, `pickCompletionPresentation` |
+| Placeholders / completion silence | `pickChatPlaceholder` |
 | Long-session behavior | `src/hooks/useLumiSessionComfort.ts` |
-| Orb presence | `src/components/common/LumiAmbientOrb.tsx` |
 | Audit styling | `src/components/chat/audit/auditUiStyles.ts` |
 | Theme / motion | `src/theme.css`, `src/index.css` |
 

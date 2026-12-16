@@ -1,4 +1,5 @@
 /** [LAYER: CORE] */
+import { getDomainLogger } from "@domain/interfaces/index"
 import { cancelMeowAccDeviceLinkFlow, startMeowAccDeviceLinkFlow } from "@core/controller/account/index"
 import { normalizeProviderId, normalizeWebviewProviderId, resolveExecutionPosture, SECRET_KEY_TO_RUNTIME_PROVIDER } from "@core/controller/providerMapping"
 import { listTaskHistoryFromStorage } from "@core/controller/taskHistory"
@@ -14,7 +15,6 @@ import {
 	RuntimeEventMessage,
 	RuntimeJsonResponse,
 } from "@shared/proto/dietcode/runtime"
-import { Logger } from "@infrastructure/logger"
 
 const RUNTIME_PROVIDER_TO_SECRET_KEY: Record<string, string> = {
 	anthropic: "apiKey",
@@ -152,7 +152,7 @@ export async function completeOnboarding(
 	_context?: RpcContext,
 ): Promise<RuntimeJsonResponse> {
 	if (request.apiKey) {
-		Logger.registerSecret(request.apiKey)
+		getDomainLogger().registerSecret(request.apiKey)
 	}
 
 	if (!request.skipped && request.provider) {
@@ -230,7 +230,7 @@ export async function signInMeowAcc(
 	context?: RpcContext,
 ): Promise<RuntimeJsonResponse> {
 	if (request.password) {
-		Logger.registerSecret(request.password)
+		getDomainLogger().registerSecret(request.password)
 	}
 	const rt = await controller.ensureRuntime()
 	if (!rt) {

@@ -1,11 +1,11 @@
 /** [LAYER: CORE] */
+import { getHostProvider, getSecurityGuard } from "@domain/interfaces/index"
 import { execFile } from "node:child_process"
 import * as fs from "node:fs/promises"
 import * as os from "node:os"
 import * as path from "node:path"
 import { promisify } from "node:util"
 import type { IController } from "@core/controller/types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import type { EmptyRequest } from "@shared/proto/dietcode/common"
 import {
 	type CreateWorktreeIncludeRequest,
@@ -20,13 +20,12 @@ import {
 	WorktreeList,
 	WorktreeResult,
 } from "@shared/proto/dietcode/worktree"
-import { assertSafeGitPath, assertSafeGitRef } from "@infrastructure/security"
 
 const execFileAsync = promisify(execFile)
 
 async function getWorkspacePaths(): Promise<string[]> {
 	try {
-		const ws = await HostProvider.workspace.getWorkspacePaths({})
+		const ws = await getHostProvider().hostBridge.workspaceClient.getWorkspacePaths({})
 		return ws.paths ?? []
 	} catch {
 		return []
@@ -126,9 +125,9 @@ export async function createWorktree(_controller: IController, request: CreateWo
 	let safeBranch: string | undefined
 	let safeBaseBranch: string | undefined
 	try {
-		safePath = assertSafeGitPath(request.path, "worktree path")
-		safeBranch = request.branch ? assertSafeGitRef(request.branch, "branch") : undefined
-		safeBaseBranch = request.baseBranch ? assertSafeGitRef(request.baseBranch, "baseBranch") : undefined
+		safePath = getSecurityGuard().assertSafeGitPath(request.path, "worktree path")
+		safeBranch = request.branch ? getSecurityGuard().assertSafeGitRef(request.branch, "branch") : undefined
+		safeBaseBranch = request.baseBranch ? getSecurityGuard().assertSafeGitRef(request.baseBranch, "baseBranch") : undefined
 	} catch (error) {
 		return WorktreeResult.create({
 			success: false,
@@ -167,8 +166,8 @@ export async function deleteWorktree(_controller: IController, request: DeleteWo
 	let safePath: string
 	let safeBranchName: string | undefined
 	try {
-		safePath = assertSafeGitPath(request.path, "worktree path")
-		safeBranchName = request.branchName ? assertSafeGitRef(request.branchName, "branchName") : undefined
+		safePath = getSecurityGuard().assertSafeGitPath(request.path, "worktree path")
+		safeBranchName = request.branchName ? getSecurityGuard().assertSafeGitRef(request.branchName, "branchName") : undefined
 	} catch (error) {
 		return WorktreeResult.create({
 			success: false,
@@ -202,7 +201,7 @@ export async function deleteWorktree(_controller: IController, request: DeleteWo
 }
 
 export async function switchWorktree(_controller: IController, request: SwitchWorktreeRequest): Promise<WorktreeResult> {
-	const res = await HostProvider.workspace.openFolder({
+	const res = await getHostProvider().hostBridge.workspaceClient.openFolder({
 		path: request.path,
 		newWindow: request.newWindow,
 	})
@@ -273,12 +272,12 @@ export async function createWorktreeInclude(
 
 export async function mergeWorktree(_controller: IController, request: MergeWorktreeRequest): Promise<MergeWorktreeResult> {
 	try {
-		const safeWorktreePath = assertSafeGitPath(request.worktreePath, "worktreePath")
-		const safeTargetBranch = assertSafeGitRef(request.targetBranch, "targetBranch")
+		const safeWorktreePath = getSecurityGuard().assertSafeGitPath(request.worktreePath, "worktreePath")
+		const safeTargetBranch = getSecurityGuard().assertSafeGitRef(request.targetBranch, "targetBranch")
 		const { stdout: branchOut } = await execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
 			cwd: safeWorktreePath,
 		})
-		const sourceBranch = assertSafeGitRef(branchOut, "sourceBranch")
+		const sourceBranch = getSecurityGuard().assertSafeGitRef(branchOut, "sourceBranch")
 		const paths = await getWorkspacePaths()
 		const root = paths[0] ?? process.cwd()
 		await execFileAsync("git", ["checkout", safeTargetBranch], { cwd: root })

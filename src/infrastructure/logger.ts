@@ -1,5 +1,5 @@
 /** [LAYER: INFRASTRUCTURE] */
-import type { LogLevel, LogSubscriber } from "@domain/interfaces/index"
+import { type ILogger, type LogLevel, type LogSubscriber, registerDomainLogger } from "@domain/interfaces/index"
 
 const REDACTED = "[REDACTED]"
 
@@ -133,3 +133,15 @@ export class Logger {
 		}
 	}
 }
+
+const domainLoggerAdapter: ILogger = {
+	error: (message, ...args) => Logger.error(message, ...args),
+	warn: (message, ...args) => Logger.warn(message, ...args),
+	info: (message, ...args) => Logger.info(message, ...args),
+	log: (message, ...args) => Logger.log(message, ...args),
+	debug: (message, ...args) => Logger.debug(message, ...args),
+	trace: (message, ...args) => Logger.trace(message, ...args),
+	registerSecret: (secret) => Logger.registerSecret(secret),
+}
+
+registerDomainLogger(domainLoggerAdapter)

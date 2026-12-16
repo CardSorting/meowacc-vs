@@ -1,9 +1,9 @@
 /** [LAYER: CORE] */
+import { getHostProvider } from "@domain/interfaces/index"
 import * as fs from "node:fs/promises"
 import * as path from "node:path"
 import type { IController } from "@core/controller/types"
 import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
-import { HostProvider } from "@infrastructure/hosts/host-provider"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
 import { Empty, type EmptyRequest, type StringRequest } from "@shared/proto/dietcode/common"
 import {
@@ -213,7 +213,7 @@ export async function openMcpSettings(controller: IController, _request: EmptyRe
 			mode: 0o600,
 		})
 	}
-	await HostProvider.window.openFile({ filePath: settingsFile }).catch(() => undefined)
+	await getHostProvider().hostBridge.windowClient.openFile({ filePath: settingsFile }).catch(() => undefined)
 	return Empty.create({})
 }
 

@@ -1,4 +1,5 @@
 // [LAYER: CORE]
+import { getDomainLogger } from "@domain/interfaces/index"
 import { SubscriptionManager } from "@core/rpc/index"
 import type { ExecutionTelemetrySnapshot } from "@core/runtime/executionTelemetry"
 import { ExecutionTelemetryTracker } from "@core/runtime/executionTelemetryTracker"
@@ -26,7 +27,6 @@ import {
 	DietCodeMessage as ProtoDietCodeMessage,
 	ShowWebviewEvent,
 } from "@shared/proto/dietcode/ui"
-import { Logger } from "@infrastructure/logger"
 import type { IStorageContext } from "@domain/interfaces/index"
 import { applyMeowAccSummaryToController } from "./meowaccSync"
 import {
@@ -390,7 +390,7 @@ export class Controller implements IController {
 				this.notifyRuntimeHealth(true)
 			} catch (error) {
 				this.notifyRuntimeHealth(false)
-				Logger.warn("[Controller] Failed to start heav3ns-micro runtime:", error)
+				getDomainLogger().warn("[Controller] Failed to start heav3ns-micro runtime:", error)
 				return null
 			}
 		}
@@ -582,7 +582,7 @@ export class Controller implements IController {
 		if (this.runtime?.isRunning()) {
 			await this.runtime
 				.request("task.cancel", this.activeRunId ? { run: this.activeRunId } : {})
-				.catch((err) => Logger.warn("[Controller] task.cancel failed:", err))
+				.catch((err) => getDomainLogger().warn("[Controller] task.cancel failed:", err))
 		}
 		this.pendingApprovalId = undefined
 	}
@@ -643,7 +643,7 @@ export class Controller implements IController {
 			const models = mapRuntimeCatalogToOpenRouterModels(catalog)
 			this.cachedOpenRouterModels = OpenRouterCompatibleModelInfo.create({ models })
 		} catch (error) {
-			Logger.warn("[Controller] Failed to refresh models from runtime:", error)
+			getDomainLogger().warn("[Controller] Failed to refresh models from runtime:", error)
 		}
 
 		await this.openRouterModelsSubscriptions.broadcast(this.cachedOpenRouterModels)

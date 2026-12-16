@@ -1,6 +1,6 @@
 // [LAYER: INFRASTRUCTURE]
 import type { HostBridgeClientProvider } from "@domain/host-provider-types"
-import type { IHostProvider, IWebviewProvider } from "@domain/interfaces/index"
+import { type IHostProvider, type IWebviewProvider, registerDomainHostProvider } from "@domain/interfaces/index"
 
 type WebviewProviderCreator = () => IWebviewProvider
 type LogToChannel = (message: string) => void
@@ -44,6 +44,7 @@ export class HostProvider implements IHostProvider {
 			throw new Error("HostProvider has already been initialized. Call HostProvider.reset() first if reinitializing.")
 		}
 		HostProvider.instance = new HostProvider(config)
+		registerDomainHostProvider(HostProvider.instance)
 		return HostProvider.instance
 	}
 
@@ -60,6 +61,7 @@ export class HostProvider implements IHostProvider {
 
 	public static reset(): void {
 		HostProvider.instance = null
+		registerDomainHostProvider(null)
 	}
 
 	public static get workspace() {
