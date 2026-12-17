@@ -4,6 +4,7 @@ import {
 	buildMultipartAudioBody,
 	decodeBoundedAudioBase64,
 	extractSafeProviderErrorDetail,
+	getNativeCaptureSpecs,
 	normalizeAudioMimeType,
 	resolveSttProviderOrder,
 } from "../audio"
@@ -60,5 +61,18 @@ describe("audio plumbing for speech-to-text", () => {
 		expect(text).toContain('--BOUND123\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-1\r\n')
 		expect(text).toContain('filename="bad___name.webm"')
 		expect(text).toContain("Content-Type: audio/webm\r\n\r\nabc\r\n--BOUND123--\r\n")
+	})
+
+	it("builds cross-platform 16kHz PCM WAV native capture specs for darwin, linux, and win32", () => {
+		const macSpecs = getNativeCaptureSpecs("darwin", "/tmp/a.wav")
+		expect(macSpecs.map((s) => s.binary)).toEqual(["rec", "ffmpeg"])
+		expect(macSpecs[1]?.stopMethod).toBe("stdin-q")
+
+		const linuxSpecs = getNativeCaptureSpecs("linux", "/tmp/a.wav")
+		expect(linuxSpecs.map((s) => s.binary)).toEqual(["pw-record", "parecord", "arecord", "rec", "ffmpeg"])
+
+		const winSpecs = getNativeCaptureSpecs("win32", "C:\\temp\\a.wav")
+		expect(winSpecs.map((s) => s.binary)).toEqual(["ffmpeg", "sox"])
+		expect(winSpecs[0]?.args).toContain("dshow")
 	})
 })

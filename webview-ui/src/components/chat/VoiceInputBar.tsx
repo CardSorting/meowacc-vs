@@ -3,12 +3,14 @@ import { Check, Loader2, Mic, RotateCcw, Square, Undo2, X } from "lucide-react"
 import { memo } from "react"
 import { cn } from "@/lib/utils"
 import { formatRecordingDuration } from "@/utils/speechToText"
-import type { VoiceInputStatus } from "./useSpeechToText"
+import type { VoiceCaptureMode, VoiceInputStatus } from "./useSpeechToText"
 
 const LEVEL_WEIGHTS = [0.45, 0.78, 1, 0.72, 0.42] as const
 
 interface VoiceInputBarProps {
 	status: VoiceInputStatus
+	captureMode?: VoiceCaptureMode
+	hostBackend?: string | null
 	audioLevel: number
 	elapsedMs: number
 	interimText: string
@@ -26,6 +28,8 @@ interface VoiceInputBarProps {
 export const VoiceInputBar = memo<VoiceInputBarProps>(
 	({
 		status,
+		captureMode = "browser",
+		hostBackend = null,
 		audioLevel,
 		elapsedMs,
 		interimText,
@@ -51,22 +55,38 @@ export const VoiceInputBar = memo<VoiceInputBarProps>(
 					data-testid="voice-input-recording-bar"
 					role="status">
 					<div className="flex items-center gap-2 min-w-0 flex-1">
-						<span
-							aria-hidden
-							className="inline-flex items-center gap-[2px] h-3.5 shrink-0"
-							data-testid="voice-level-meter">
-							{LEVEL_WEIGHTS.map((weight, idx) => {
-								const scale = Math.max(0.22, Math.min(1, 0.22 + audioLevel * weight * 0.95))
-								return (
-									<span
-										className="w-[2.5px] h-full rounded-full bg-red-500 dark:bg-red-400 origin-center transition-transform duration-75 motion-reduce:transition-none"
-										key={idx}
-										style={{ transform: `scaleY(${scale})` }}
-									/>
-								)
-							})}
-						</span>
+						{captureMode === "host" ? (
+							<span aria-hidden className="lumi-cadence-bars shrink-0" data-testid="voice-host-cadence">
+								<span className="lumi-cadence-bar bg-red-500 dark:bg-red-400" />
+								<span className="lumi-cadence-bar bg-red-500 dark:bg-red-400" />
+								<span className="lumi-cadence-bar bg-red-500 dark:bg-red-400" />
+							</span>
+						) : (
+							<span
+								aria-hidden
+								className="inline-flex items-center gap-[2px] h-3.5 shrink-0"
+								data-testid="voice-level-meter">
+								{LEVEL_WEIGHTS.map((weight, idx) => {
+									const scale = Math.max(0.22, Math.min(1, 0.22 + audioLevel * weight * 0.95))
+									return (
+										<span
+											className="w-[2.5px] h-full rounded-full bg-red-500 dark:bg-red-400 origin-center transition-transform duration-75 motion-reduce:transition-none"
+											key={idx}
+											style={{ transform: `scaleY(${scale})` }}
+										/>
+									)
+								})}
+							</span>
+						)}
 						<span className="font-medium text-red-700 dark:text-red-300 shrink-0">Listening</span>
+						{captureMode === "host" && (
+							<span
+								className="rounded border border-red-500/35 bg-red-500/10 px-1 py-0 text-[9px] font-mono text-red-700 dark:text-red-300 shrink-0"
+								data-testid="voice-host-mic-badge"
+								title={hostBackend ? `Capturing via host ${hostBackend}` : "Capturing via host microphone"}>
+								Host Mic
+							</span>
+						)}
 						<span
 							className="font-mono text-[10px] tabular-nums text-muted-foreground shrink-0"
 							data-testid="voice-duration">

@@ -1,13 +1,17 @@
 // [LAYER: CORE]
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { controlVoiceCapture } from "@core/controller/runtime/controlVoiceCapture"
 import { transcribeAudio } from "@core/controller/runtime/transcribeAudio"
 import type { IController } from "@core/controller/types"
 import {
 	getAudioTranscriber,
+	getNativeVoiceCapture,
 	type IAudioTranscriber,
+	type INativeVoiceCapture,
 	registerAudioTranscriber,
+	registerNativeVoiceCapture,
 } from "@domain/interfaces/index"
-import { AudioTranscribeRequest } from "@shared/proto/dietcode/runtime"
+import { AudioTranscribeRequest, VoiceCaptureRequest } from "@shared/proto/dietcode/runtime"
 
 function makeMockController(secrets: Record<string, string> = {}): IController {
 	return {
@@ -19,12 +23,16 @@ function makeMockController(secrets: Record<string, string> = {}): IController {
 	} as unknown as IController
 }
 
-describe("RuntimeService.transcribeAudio handler", () => {
+describe("RuntimeService.transcribeAudio & controlVoiceCapture handlers", () => {
 	const previousTranscriber = getAudioTranscriber()
+	const previousCapture = getNativeVoiceCapture()
 
 	afterEach(() => {
 		if (previousTranscriber) {
 			registerAudioTranscriber(previousTranscriber)
+		}
+		if (previousCapture) {
+			registerNativeVoiceCapture(previousCapture)
 		}
 	})
 
@@ -88,5 +96,50 @@ describe("RuntimeService.transcribeAudio handler", () => {
 			}),
 			undefined,
 		)
+	})
+
+	it("handles controlVoiceCapture start, stop -> transcribe, cancel, and status cleanly", async () => {
+		const mockCapture: INativeVoiceCapture = {
+			start: vi.fn().mockResolvedValue({ backend: "ffmpeg" }),
+			stop: vi.fn().mockResolvedValue({
+				audio: Buffer.from("RIFF-wav-bytes"),
+				mimeType: "audio/wav",
+				ext: ".wav",
+				backend: "ffmpeg",
+				durationMs: 1400,
+			}),
+			cancel: vi.fn().mockResolvedValue(undefined),
+			getStatus: vi.fn().mockReturnValue({ capturing: false, available: true, availableBackend: "ffmpeg" }),
+			dispose: vi.fn().mockResolvedValue(undefined),
+		}
+		const mockTranscribe = vi.fn().mockResolvedValue({
+			text: "Hello from host mic",
+			provider: "openai",
+			model: "gpt-4o-mini-transcribe",
+			durationMs: 310,
+		})
+		registerNativeVoiceCapture(mockCapture)
+		registerAudioTranscriber({ transcribe: mockTranscribe } as IAudioTranscriber)
+
+		const controller = makeMockController({ openAiApiKey: "sk_host" })
+
+		const started = await controlVoiceCapture(controller, VoiceCaptureRequest.create({ action: "start" }))
+		expect(started.ok).toBe(true)
+		expect(JSON.parse(started.json)).toEqual({ capturing: true, backend: "ffmpeg" })
+
+		const stopped = await controlVoiceCapture(
+			controller,
+			VoiceCaptureRequest.create({ action: "stop", language: "en", prompt: "MEOWACC" }),
+		)
+		expect(stopped.ok).toBe(true)
+		expect(JSON.parse(stopped.json)).toMatchObject({
+			text: "Hello from host mic",
+			provider: "openai",
+			backend: "ffmpeg",
+		})
+
+		const cancelled = await controlVoiceCapture(controller, VoiceCaptureRequest.create({ action: "cancel" }))
+		expect(cancelled.ok).toBe(true)
+		expect(mockCapture.cancel).toHaveBeenCalledTimes(1)
 	})
 })

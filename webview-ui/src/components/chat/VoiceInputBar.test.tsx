@@ -8,6 +8,7 @@ import { VoiceInputBar, VoiceToggleButton } from "./VoiceInputBar"
 vi.mock("@/services/grpc-client", () => ({
 	RuntimeServiceClient: {
 		transcribeAudio: vi.fn(),
+		controlVoiceCapture: vi.fn(),
 	},
 }))
 
@@ -19,8 +20,10 @@ function VoiceHarness({ onTranscript, onUndo }: { onTranscript: (t: string) => v
 				audioLevel={speech.audioLevel}
 				canRetry={speech.canRetry}
 				canUndo={Boolean(onUndo)}
+				captureMode={speech.captureMode}
 				elapsedMs={speech.elapsedMs}
 				error={speech.error}
+				hostBackend={speech.hostBackend}
 				interimText={speech.interimText}
 				justTranscribed={speech.justTranscribed}
 				onCancel={speech.cancelRecording}
@@ -197,5 +200,43 @@ describe("VoiceInputBar & useSpeechToText", () => {
 		// 1-click Undo button is shown on the confirmation strip
 		fireEvent.click(screen.getByTestId("voice-undo-btn"))
 		expect(onUndo).toHaveBeenCalledTimes(1)
+	})
+
+	it("automatically falls back to Extension Host native capture when VS Code webview getUserMedia is blocked", async () => {
+		const permDenied = Object.assign(new Error("Permission denied"), { name: "NotAllowedError" })
+		Object.defineProperty(navigator, "mediaDevices", {
+			value: { getUserMedia: vi.fn().mockRejectedValue(permDenied) },
+			configurable: true,
+		})
+		Object.defineProperty(globalThis, "MediaRecorder", { value: class {}, configurable: true })
+
+		vi.mocked(RuntimeServiceClient.controlVoiceCapture)
+			.mockResolvedValueOnce({ ok: true, json: JSON.stringify({ capturing: true, backend: "ffmpeg" }) } as never)
+			.mockResolvedValueOnce({
+				ok: true,
+				json: JSON.stringify({ text: "Captured via host ffmpeg", provider: "groq", backend: "ffmpeg" }),
+			} as never)
+
+		const onTranscript = vi.fn()
+		render(<VoiceHarness onTranscript={onTranscript} />)
+
+		await act(async () => {
+			fireEvent.click(screen.getByTestId("voice-input-button"))
+		})
+
+		expect(screen.getByTestId("voice-input-recording-bar")).toBeInTheDocument()
+		expect(screen.getByTestId("voice-host-mic-badge")).toHaveTextContent("Host Mic")
+		expect(screen.getByTestId("voice-host-cadence")).toBeInTheDocument()
+
+		await act(async () => {
+			fireEvent.click(screen.getByTestId("voice-stop-btn"))
+		})
+
+		await waitFor(() => expect(onTranscript).toHaveBeenCalledWith("Captured via host ffmpeg"))
+		expect(RuntimeServiceClient.controlVoiceCapture).toHaveBeenNthCalledWith(1, expect.objectContaining({ action: "start" }))
+		expect(RuntimeServiceClient.controlVoiceCapture).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({ action: "stop", prompt: "Files: StreamingDiffCard.tsx" }),
+		)
 	})
 })

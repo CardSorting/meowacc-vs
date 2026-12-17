@@ -1,5 +1,5 @@
 /** [LAYER: UI] */
-import { AudioTranscribeRequest } from "@shared/proto/dietcode/runtime"
+import { AudioTranscribeRequest, VoiceCaptureRequest } from "@shared/proto/dietcode/runtime"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { RuntimeServiceClient } from "@/services/grpc-client"
 import { prefersReducedMotion } from "@/utils/motion"
@@ -16,6 +16,7 @@ import {
 } from "@/utils/speechToText"
 
 export type VoiceInputStatus = "idle" | "recording" | "transcribing"
+export type VoiceCaptureMode = "browser" | "host"
 
 export interface UseSpeechToTextOptions {
 	onTranscript: (text: string) => void
@@ -26,6 +27,8 @@ export interface UseSpeechToTextOptions {
 
 export interface SpeechToTextState {
 	status: VoiceInputStatus
+	captureMode: VoiceCaptureMode
+	hostBackend: string | null
 	interimText: string
 	audioLevel: number
 	elapsedMs: number
@@ -78,6 +81,8 @@ export function useSpeechToText({
 	disabled = false,
 }: UseSpeechToTextOptions): SpeechToTextState {
 	const [status, setStatus] = useState<VoiceInputStatus>("idle")
+	const [captureMode, setCaptureMode] = useState<VoiceCaptureMode>("browser")
+	const [hostBackend, setHostBackend] = useState<string | null>(null)
 	const [interimText, setInterimText] = useState("")
 	const [audioLevel, setAudioLevel] = useState(0)
 	const [elapsedMs, setElapsedMs] = useState(0)
@@ -87,6 +92,8 @@ export function useSpeechToText({
 
 	const statusRef = useRef<VoiceInputStatus>("idle")
 	statusRef.current = status
+	const captureModeRef = useRef<VoiceCaptureMode>("browser")
+	captureModeRef.current = captureMode
 	const onTranscriptRef = useRef(onTranscript)
 	onTranscriptRef.current = onTranscript
 	const contextPromptRef = useRef(contextPrompt)
@@ -118,7 +125,8 @@ export function useSpeechToText({
 		Boolean(navigator.mediaDevices?.getUserMedia) &&
 		typeof MediaRecorder !== "undefined"
 	const hasSpeechRecognition = getBrowserSpeechRecognitionCtor() !== null
-	const isSupported = hasMediaRecorder || hasSpeechRecognition
+	// Always supported when either webview audio APIs or Extension Host native capture RPC are available
+	const isSupported = true
 
 	const releaseHardwareResources = useCallback(() => {
 		isCapturingRef.current = false
@@ -285,11 +293,58 @@ export function useSpeechToText({
 		[commitTranscript, uploadForTranscription],
 	)
 
+	const finalizeHostCapture = useCallback(
+		async (epoch: number) => {
+			setStatus("transcribing")
+			setError(null)
+			try {
+				const res = await RuntimeServiceClient.controlVoiceCapture(
+					VoiceCaptureRequest.create({
+						action: "stop",
+						language: language || (typeof navigator !== "undefined" ? navigator.language?.split("-")[0] : undefined),
+						prompt: contextPromptRef.current || undefined,
+					}),
+				)
+				if (epoch !== sessionEpochRef.current) return
+				if (res.ok && res.json) {
+					const parsed = JSON.parse(res.json) as { text?: string }
+					const transcript = (parsed.text ?? "").trim()
+					if (transcript) {
+						commitTranscript(transcript)
+						setError(null)
+					} else {
+						setError("No speech detected in the host microphone recording.")
+					}
+				} else {
+					setError(res.error || "Host microphone transcription failed.")
+				}
+			} catch (err) {
+				if (epoch !== sessionEpochRef.current) return
+				setError(err instanceof Error ? err.message : "Host microphone transcription failed.")
+			} finally {
+				if (epoch === sessionEpochRef.current) {
+					captureModeRef.current = "browser"
+					setCaptureMode("browser")
+					setHostBackend(null)
+					setStatus("idle")
+					setInterimText("")
+					setElapsedMs(0)
+				}
+			}
+		},
+		[commitTranscript, language],
+	)
+
 	const stopRecording = useCallback(() => {
 		if (statusRef.current !== "recording") return
 		recordedDurationRef.current = Math.max(0, Date.now() - startedAtRef.current)
 		stopBrowserRecognition(false)
 		releaseHardwareResources()
+
+		if (captureModeRef.current === "host") {
+			void finalizeHostCapture(sessionEpochRef.current)
+			return
+		}
 
 		const recorder = recorderRef.current
 		recorderRef.current = null
@@ -312,9 +367,10 @@ export function useSpeechToText({
 		setStatus("idle")
 		setInterimText("")
 		setElapsedMs(0)
-	}, [commitTranscript, releaseHardwareResources, stopBrowserRecognition])
+	}, [commitTranscript, finalizeHostCapture, releaseHardwareResources, stopBrowserRecognition])
 
 	const cancelRecording = useCallback(() => {
+		const wasHost = captureModeRef.current === "host"
 		sessionEpochRef.current += 1
 		stopBrowserRecognition(true)
 		const recorder = recorderRef.current
@@ -326,6 +382,12 @@ export function useSpeechToText({
 				// ignore
 			}
 		}
+		if (wasHost) {
+			void RuntimeServiceClient.controlVoiceCapture(VoiceCaptureRequest.create({ action: "cancel" })).catch(() => undefined)
+		}
+		captureModeRef.current = "browser"
+		setCaptureMode("browser")
+		setHostBackend(null)
 		chunksRef.current = []
 		browserFinalPartsRef.current = []
 		browserInterimRef.current = ""
@@ -365,6 +427,7 @@ export function useSpeechToText({
 
 		isCapturingRef.current = true
 		let mediaStarted = false
+		let browserMicError: unknown = null
 		if (hasMediaRecorder) {
 			try {
 				const stream = await navigator.mediaDevices.getUserMedia({
@@ -395,6 +458,9 @@ export function useSpeechToText({
 				}
 				recorder.start(250)
 				mediaStarted = true
+				captureModeRef.current = "browser"
+				setCaptureMode("browser")
+				setHostBackend(null)
 
 				// Live Web Audio API RMS level meter (uses isCapturingRef so frame 1 never races React state commit)
 				const AudioCtxCtor =
@@ -429,18 +495,42 @@ export function useSpeechToText({
 					}
 				}
 			} catch (err) {
+				browserMicError = err
 				releaseHardwareResources()
-				if (!hasSpeechRecognition) {
-					setError(formatMicPermissionError(err))
-					return
-				}
 			}
 		}
 
-		// Optional Tier 2 parallel live preview via SpeechRecognition
+		// Automatic Extension Host native capture fallback when VS Code webview iframe blocks getUserMedia
+		let hostStarted = false
+		if (!mediaStarted && epoch === sessionEpochRef.current) {
+			try {
+				const hostRes = await RuntimeServiceClient.controlVoiceCapture(
+					VoiceCaptureRequest.create({ action: "start" }),
+				)
+				if (epoch !== sessionEpochRef.current) {
+					if (hostRes.ok) {
+						void RuntimeServiceClient.controlVoiceCapture(VoiceCaptureRequest.create({ action: "cancel" })).catch(
+							() => undefined,
+						)
+					}
+					return
+				}
+				if (hostRes.ok) {
+					const parsed = hostRes.json ? (JSON.parse(hostRes.json) as { backend?: string }) : {}
+					hostStarted = true
+					captureModeRef.current = "host"
+					setCaptureMode("host")
+					setHostBackend(parsed.backend ?? "host")
+				}
+			} catch {
+				// Host capture unavailable; fall through to SpeechRecognition or clear diagnostic
+			}
+		}
+
+		// Optional Tier 2 parallel live preview via SpeechRecognition (only when browser-side capture or fallback)
 		const RecognitionCtor = getBrowserSpeechRecognitionCtor()
 		let speechStarted = false
-		if (RecognitionCtor && epoch === sessionEpochRef.current) {
+		if (!hostStarted && RecognitionCtor && epoch === sessionEpochRef.current) {
 			try {
 				const rec = new RecognitionCtor()
 				rec.continuous = true
@@ -495,9 +585,13 @@ export function useSpeechToText({
 			}
 		}
 
-		if (!mediaStarted && !speechStarted) {
+		if (!mediaStarted && !hostStarted && !speechStarted) {
 			isCapturingRef.current = false
-			setError(`Could not initialize microphone capture. Use ${getSystemDictationHint()}.`)
+			setError(
+				browserMicError
+					? formatMicPermissionError(browserMicError)
+					: `Could not initialize microphone capture. Use ${getSystemDictationHint()}.`,
+			)
 			return
 		}
 
@@ -537,9 +631,10 @@ export function useSpeechToText({
 		setError(null)
 	}, [])
 
-	// Strict unmount cleanup — zero microphone, AudioContext, or timer leaks
+	// Strict unmount cleanup — zero microphone, AudioContext, host-process, or timer leaks
 	useEffect(() => {
 		return () => {
+			const wasHost = captureModeRef.current === "host"
 			sessionEpochRef.current += 1
 			lastFailedAudioRef.current = null
 			stopBrowserRecognition(true)
@@ -552,6 +647,11 @@ export function useSpeechToText({
 					// ignore
 				}
 			}
+			if (wasHost) {
+				void RuntimeServiceClient.controlVoiceCapture(VoiceCaptureRequest.create({ action: "cancel" })).catch(
+					() => undefined,
+				)
+			}
 			releaseHardwareResources()
 			if (settledTimerRef.current) clearTimeout(settledTimerRef.current)
 		}
@@ -559,6 +659,8 @@ export function useSpeechToText({
 
 	return {
 		status,
+		captureMode,
+		hostBackend,
 		interimText,
 		audioLevel,
 		elapsedMs,

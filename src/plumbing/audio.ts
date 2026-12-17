@@ -168,3 +168,121 @@ export function buildMultipartAudioBody(params: {
 	parts.push(Buffer.from(`\r\n--${boundary}--\r\n`, "utf8"))
 	return Buffer.concat(parts)
 }
+
+export interface NativeCaptureSpec {
+	binary: string
+	args: string[]
+	stopMethod: "stdin-q" | "sigint"
+}
+
+/**
+ * Returns ordered, cross-platform native microphone capture command specifications recording
+ * 16kHz mono 16-bit PCM WAV directly (compatible with Groq, OpenAI, Gemini, and whisper.cpp).
+ */
+export function getNativeCaptureSpecs(platform: string, outputPath: string): NativeCaptureSpec[] {
+	if (platform === "darwin") {
+		return [
+			{
+				binary: "rec",
+				args: ["-q", "-t", "wav", "-r", "16000", "-c", "1", "-b", "16", outputPath],
+				stopMethod: "sigint",
+			},
+			{
+				binary: "ffmpeg",
+				args: [
+					"-hide_banner",
+					"-loglevel",
+					"error",
+					"-y",
+					"-f",
+					"avfoundation",
+					"-i",
+					":default",
+					"-ar",
+					"16000",
+					"-ac",
+					"1",
+					"-c:a",
+					"pcm_s16le",
+					outputPath,
+				],
+				stopMethod: "stdin-q",
+			},
+		]
+	}
+
+	if (platform === "win32") {
+		return [
+			{
+				binary: "ffmpeg",
+				args: [
+					"-hide_banner",
+					"-loglevel",
+					"error",
+					"-y",
+					"-f",
+					"dshow",
+					"-i",
+					"audio=default",
+					"-ar",
+					"16000",
+					"-ac",
+					"1",
+					"-c:a",
+					"pcm_s16le",
+					outputPath,
+				],
+				stopMethod: "stdin-q",
+			},
+			{
+				binary: "sox",
+				args: ["-q", "-t", "waveaudio", "default", "-t", "wav", "-r", "16000", "-c", "1", "-b", "16", outputPath],
+				stopMethod: "sigint",
+			},
+		]
+	}
+
+	return [
+		{
+			binary: "pw-record",
+			args: ["--rate", "16000", "--channels", "1", "--format", "s16", outputPath],
+			stopMethod: "sigint",
+		},
+		{
+			binary: "parecord",
+			args: ["--file-format=wav", "--rate=16000", "--channels=1", "--format=s16le", outputPath],
+			stopMethod: "sigint",
+		},
+		{
+			binary: "arecord",
+			args: ["-q", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "wav", outputPath],
+			stopMethod: "sigint",
+		},
+		{
+			binary: "rec",
+			args: ["-q", "-t", "wav", "-r", "16000", "-c", "1", "-b", "16", outputPath],
+			stopMethod: "sigint",
+		},
+		{
+			binary: "ffmpeg",
+			args: [
+				"-hide_banner",
+				"-loglevel",
+				"error",
+				"-y",
+				"-f",
+				"pulse",
+				"-i",
+				"default",
+				"-ar",
+				"16000",
+				"-ac",
+				"1",
+				"-c:a",
+				"pcm_s16le",
+				outputPath,
+			],
+			stopMethod: "stdin-q",
+		},
+	]
+}

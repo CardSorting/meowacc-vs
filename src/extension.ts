@@ -14,7 +14,9 @@ import {
 	updateJoyDiagnostics,
 } from "@ui/vscode/joyDiagnostics"
 import { VscodeWebviewProvider } from "@ui/vscode/VscodeWebviewProvider"
+import { getNativeVoiceCapture } from "@domain/interfaces/index"
 import { Logger } from "@infrastructure/logger"
+import "@infrastructure/audio/nativeCapture"
 import "@infrastructure/audio/transcriber"
 import "@infrastructure/security"
 import { createStorageContext } from "@infrastructure/storage/storage-context"
@@ -220,6 +222,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 }
 
 export async function deactivate(): Promise<void> {
+	await getNativeVoiceCapture()?.dispose().catch(() => undefined)
 	await tearDown()
 	getHostBridgeRpcHandler().dispose()
 	disposeOutputChannel()

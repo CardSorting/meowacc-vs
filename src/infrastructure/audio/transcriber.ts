@@ -19,7 +19,8 @@ import {
 	resolveSttProviderOrder,
 	type SttProviderRoute,
 } from "@plumbing/audio"
-import { buildRuntimeSpawnEnv, isWindowsExecutableName, parsePathEntries } from "@plumbing/shell"
+import { buildRuntimeSpawnEnv } from "@plumbing/shell"
+import { findAudioExecutableOnPath } from "./probe"
 
 const execFileAsync = promisify(execFile)
 const CLOUD_TIMEOUT_MS = 30_000
@@ -35,31 +36,6 @@ const WHISPER_MODEL_NAMES = [
 	"ggml-tiny.bin",
 ] as const
 
-function findExecutableOnPath(names: readonly string[]): { name: string; fullPath: string } | null {
-	const dirs = parsePathEntries(process.env, process.platform)
-	for (const baseName of names) {
-		const candidates = process.platform === "win32" ? [`${baseName}.exe`, `${baseName}.cmd`, `${baseName}.bat`] : [baseName]
-		for (const dir of dirs) {
-			for (const file of candidates) {
-				const fullPath = path.join(dir, file)
-				try {
-					const stat = fs.statSync(fullPath)
-					if (!stat.isFile()) continue
-					if (process.platform === "win32") {
-						if (!isWindowsExecutableName(fullPath, process.env)) continue
-					} else {
-						fs.accessSync(fullPath, fs.constants.X_OK)
-					}
-					return { name: baseName, fullPath }
-				} catch {
-					// continue probing
-				}
-			}
-		}
-	}
-	return null
-}
-
 function resolveLocalWhisperModelPath(): string | null {
 	const explicit = process.env.WHISPER_MODEL_PATH?.trim()
 	if (explicit && fs.existsSync(explicit)) {
@@ -69,7 +45,13 @@ function resolveLocalWhisperModelPath(): string | null {
 	const searchDirs = [
 		path.join(home, ".cache", "whisper"),
 		path.join(home, ".local", "share", "whisper"),
-		...(process.platform === "darwin" ? ["/opt/homebrew/share/whisper-cpp", "/usr/local/share/whisper-cpp"] : []),
+		...(process.platform === "darwin"
+			? [
+					path.join(home, "Library", "Application Support", "whisper"),
+					"/opt/homebrew/share/whisper-cpp",
+					"/usr/local/share/whisper-cpp",
+				]
+			: []),
 		...(process.platform === "linux" ? ["/usr/share/whisper-cpp", "/usr/local/share/whisper-cpp"] : []),
 	]
 	for (const dir of searchDirs) {
@@ -279,7 +261,7 @@ export class AudioTranscriber implements IAudioTranscriber {
 		input: AudioTranscriptionInput,
 		startedAt: number,
 	): Promise<AudioTranscriptionResult | null> {
-		const cli = findExecutableOnPath(["whisper-cli", "whisper"])
+		const cli = findAudioExecutableOnPath(["whisper-cli", "whisper"])
 		if (!cli) return null
 
 		const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), "meowacc-stt-"))
@@ -321,7 +303,7 @@ export class AudioTranscriber implements IAudioTranscriber {
 			// whisper-cli (whisper.cpp) expects 16kHz mono PCM WAV; transcode via ffmpeg if needed
 			let whisperInputPath = audioPath
 			if (input.ext !== ".wav") {
-				const ffmpeg = findExecutableOnPath(["ffmpeg"])
+				const ffmpeg = findAudioExecutableOnPath(["ffmpeg"])
 				if (!ffmpeg) {
 					return null
 				}

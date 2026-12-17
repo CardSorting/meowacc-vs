@@ -80,6 +80,7 @@ export {
 	setTaskDeferral,
 } from "./automationAndParity"
 
+export { controlVoiceCapture } from "./controlVoiceCapture"
 export { transcribeAudio } from "./transcribeAudio"
 
 export async function subscribeToRuntimeEvents(

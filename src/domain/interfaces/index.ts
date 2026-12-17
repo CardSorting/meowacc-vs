@@ -195,6 +195,29 @@ export interface IAudioTranscriber {
 	transcribe(input: AudioTranscriptionInput, signal?: AbortSignal): Promise<AudioTranscriptionResult>
 }
 
+export interface NativeVoiceCaptureStatus {
+	capturing: boolean
+	backend?: string
+	available: boolean
+	availableBackend?: string
+}
+
+export interface NativeVoiceCaptureResult {
+	audio: Buffer
+	mimeType: string
+	ext: string
+	backend: string
+	durationMs: number
+}
+
+export interface INativeVoiceCapture {
+	start(): Promise<{ backend: string }>
+	stop(): Promise<NativeVoiceCaptureResult>
+	cancel(): Promise<void>
+	getStatus(): NativeVoiceCaptureStatus
+	dispose(): Promise<void>
+}
+
 const NOOP_LOGGER: ILogger = {
 	error() {},
 	warn() {},
@@ -211,6 +234,7 @@ let activeDomainLogger: ILogger = NOOP_LOGGER
 let activeDomainHostProvider: IHostProvider | null = null
 let activeDomainSecurityGuard: ISecurityGuard | null = null
 let activeDomainAudioTranscriber: IAudioTranscriber | null = null
+let activeDomainNativeVoiceCapture: INativeVoiceCapture | null = null
 
 export function registerDomainLogger(logger: ILogger): void {
 	activeDomainLogger = logger
@@ -248,6 +272,14 @@ export function registerAudioTranscriber(transcriber: IAudioTranscriber): void {
 
 export function getAudioTranscriber(): IAudioTranscriber | null {
 	return activeDomainAudioTranscriber
+}
+
+export function registerNativeVoiceCapture(capture: INativeVoiceCapture): void {
+	activeDomainNativeVoiceCapture = capture
+}
+
+export function getNativeVoiceCapture(): INativeVoiceCapture | null {
+	return activeDomainNativeVoiceCapture
 }
 
 export type { IHeav3nsRuntimeClient }
