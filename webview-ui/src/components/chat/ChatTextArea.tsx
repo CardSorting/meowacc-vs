@@ -28,8 +28,11 @@ import {
 	type SlashCommand,
 	shouldShowSlashCommandsMenu,
 } from "@/utils/slash-commands"
+import { buildTranscriptionContextPrompt, insertTranscriptAtCursor } from "@/utils/speechToText"
 import { ChatInputActions } from "./ChatInputActions"
 import { useChatTextAreaHandlers } from "./useChatTextAreaHandlers"
+import { useSpeechToText } from "./useSpeechToText"
+import { VoiceInputBar, VoiceToggleButton } from "./VoiceInputBar"
 
 
 // Set to "File" option by default
@@ -525,6 +528,69 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			return `${selectedProvider}:${selectedModelId}`
 		}, [apiConfiguration, mode])
 
+		const [voiceUndoSnapshot, setVoiceUndoSnapshot] = useState<{ prevValue: string; prevCursor: number } | null>(null)
+		const voiceContextPrompt = useMemo(
+			() => buildTranscriptionContextPrompt(inputValue, selectedFiles),
+			[inputValue, selectedFiles],
+		)
+
+		const handleVoiceTranscript = useCallback(
+			(transcript: string) => {
+				const el = textAreaRef.current
+				const selStart = el?.selectionStart ?? cursorPosition
+				const selEnd = el?.selectionEnd ?? selStart
+				setVoiceUndoSnapshot({ prevValue: inputValue, prevCursor: selStart })
+				const { nextValue, nextCursor } = insertTranscriptAtCursor(inputValue, transcript, selStart, selEnd)
+				setInputValue(nextValue)
+				setCursorPosition(nextCursor)
+				setIntendedCursorPosition(nextCursor)
+				if (el) {
+					el.focus()
+				}
+			},
+			[cursorPosition, inputValue, setInputValue],
+		)
+
+		const handleUndoVoiceTranscript = useCallback(() => {
+			if (!voiceUndoSnapshot) return
+			setInputValue(voiceUndoSnapshot.prevValue)
+			setCursorPosition(voiceUndoSnapshot.prevCursor)
+			setIntendedCursorPosition(voiceUndoSnapshot.prevCursor)
+			setVoiceUndoSnapshot(null)
+			textAreaRef.current?.focus()
+		}, [setInputValue, voiceUndoSnapshot])
+
+		const speech = useSpeechToText({
+			onTranscript: handleVoiceTranscript,
+			contextPrompt: voiceContextPrompt,
+			disabled: sendingDisabled,
+		})
+
+		// Global Alt+Shift+V toggles voice input; capture-phase Escape cancels active recording without cancelling the agent
+		useEffect(() => {
+			const onWindowKeyDown = (event: KeyboardEvent) => {
+				if (event.key === "Escape" && (speech.status === "recording" || speech.status === "transcribing")) {
+					event.preventDefault()
+					event.stopPropagation()
+					speech.cancelRecording()
+					return
+				}
+				if (
+					event.altKey &&
+					event.shiftKey &&
+					!event.ctrlKey &&
+					!event.metaKey &&
+					event.key.toLowerCase() === "v" &&
+					!sendingDisabled
+				) {
+					event.preventDefault()
+					speech.toggleRecording()
+				}
+			}
+			window.addEventListener("keydown", onWindowKeyDown, true)
+			return () => window.removeEventListener("keydown", onWindowKeyDown, true)
+		}, [sendingDisabled, speech])
+
 		// Function to show error message for unsupported files for drag and drop
 		const { handlePaste, handleDragEnter, onDragOver, handleDragLeave, onDrop, handleKeyDown } = useChatTextAreaHandlers({
 			inputValue, setInputValue, sendingDisabled, selectedImages, setSelectedImages, selectedFiles,
@@ -552,15 +618,32 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 					<div
 						className={cn(
 							"chat-input-shell relative rounded-xl border border-[var(--vscode-input-border)] bg-[var(--vscode-input-background)] transition-colors duration-200",
+							speech.status === "recording" && "border-red-500/55 shadow-[0_0_0_1px_rgba(239,68,68,0.18)]",
 							isDraggingOver &&
 								!showUnsupportedFileError &&
 								"ring-2 ring-[var(--vscode-focusBorder)] border-transparent",
-							isSteeringMode && !isDraggingOver && "border-lumi-cyan/45",
+							isSteeringMode && !isDraggingOver && speech.status !== "recording" && "border-lumi-cyan/45",
 							isInputFocused &&
+								speech.status !== "recording" &&
 								(isSteeringMode
 									? "border-lumi-cyan/75 shadow-[0_0_0_1px_rgba(107,181,201,0.18)]"
 									: "border-[color-mix(in_srgb,var(--vscode-focusBorder)_45%,var(--vscode-input-border))]"),
 						)}>
+						<VoiceInputBar
+							audioLevel={speech.audioLevel}
+							canRetry={speech.canRetry}
+							canUndo={Boolean(voiceUndoSnapshot)}
+							elapsedMs={speech.elapsedMs}
+							error={speech.error}
+							interimText={speech.interimText}
+							justTranscribed={speech.justTranscribed}
+							onCancel={speech.cancelRecording}
+							onDismissError={speech.dismissError}
+							onRetry={() => void speech.retryTranscription()}
+							onStop={speech.stopRecording}
+							onUndo={handleUndoVoiceTranscript}
+							status={speech.status}
+						/>
 						{showDimensionError && (
 							<div className="mx-3 mt-2 px-2 py-1 text-error text-xs border border-error rounded-md">
 								Image dimensions exceed 7500px
@@ -636,6 +719,11 @@ const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 									textAreaRef.current = el
 								}}
 								value={inputValue}
+							/>
+							<VoiceToggleButton
+								disabled={sendingDisabled}
+								onToggle={speech.toggleRecording}
+								status={speech.status}
 							/>
 							<button
 								aria-label={isSteeringMode ? "Steer agent" : "Send message"}

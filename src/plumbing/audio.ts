@@ -1,0 +1,170 @@
+// [LAYER: PLUMBING]
+
+export const MAX_AUDIO_BYTES = 12 * 1024 * 1024
+const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
+
+const ALLOWED_AUDIO_MIME_TO_EXT: Record<string, string> = {
+	"audio/webm": ".webm",
+	"audio/mp4": ".m4a",
+	"audio/m4a": ".m4a",
+	"audio/x-m4a": ".m4a",
+	"audio/ogg": ".ogg",
+	"audio/wav": ".wav",
+	"audio/x-wav": ".wav",
+	"audio/wave": ".wav",
+	"audio/mpeg": ".mp3",
+	"audio/mp3": ".mp3",
+	"audio/flac": ".flac",
+}
+
+export interface SttProviderRoute {
+	provider: "groq" | "openai" | "gemini"
+	apiKey: string
+	endpointUrl: string
+	models: readonly string[]
+}
+
+export function normalizeAudioMimeType(rawMime?: string): { mimeType: string; ext: string } | null {
+	if (!rawMime || typeof rawMime !== "string") return null
+	const base = rawMime.split(";")[0]?.trim().toLowerCase() ?? ""
+	const ext = ALLOWED_AUDIO_MIME_TO_EXT[base]
+	if (!ext) return null
+	return { mimeType: base, ext }
+}
+
+/**
+ * Validates and decodes base64-encoded audio with strict byte-size enforcement BEFORE allocation.
+ */
+export function decodeBoundedAudioBase64(rawBase64: string, maxBytes = MAX_AUDIO_BYTES): Buffer {
+	const trimmed = rawBase64.trim()
+	const payload = trimmed.startsWith("data:")
+		? trimmed.slice(trimmed.indexOf(",") + 1).replace(/\s+/g, "")
+		: trimmed.replace(/\s+/g, "")
+
+	if (payload.length === 0) {
+		throw new Error("Audio payload is empty.")
+	}
+	if (payload.length % 4 === 1 || !BASE64_PATTERN.test(payload)) {
+		throw new Error("Audio payload is not valid base64.")
+	}
+
+	const padding = payload.endsWith("==") ? 2 : payload.endsWith("=") ? 1 : 0
+	const estimatedBytes = Math.floor((payload.length * 3) / 4) - padding
+	if (estimatedBytes <= 0) {
+		throw new Error("Audio payload is empty.")
+	}
+	if (estimatedBytes > maxBytes) {
+		throw new Error(`Audio recording exceeds maximum allowed size (${Math.round(maxBytes / (1024 * 1024))} MiB).`)
+	}
+
+	const buf = Buffer.from(payload, "base64")
+	if (buf.byteLength === 0) {
+		throw new Error("Audio payload decoded to 0 bytes.")
+	}
+	if (buf.byteLength > maxBytes) {
+		throw new Error(`Audio recording exceeds maximum allowed size (${Math.round(maxBytes / (1024 * 1024))} MiB).`)
+	}
+	return buf
+}
+
+/**
+ * Deterministically orders cloud STT provider routes from already-configured API keys:
+ * 1. Groq Whisper (`whisper-large-v3-turbo` -> `whisper-large-v3`) for sub-second latency
+ * 2. OpenAI (`gpt-4o-mini-transcribe` -> `whisper-1`) for high-accuracy fallback
+ * 3. Google Gemini (`gemini-2.5-flash` -> `gemini-2.0-flash`) native multimodal audio transcription
+ */
+export function resolveSttProviderOrder(keys: {
+	groqApiKey?: string
+	openAiApiKey?: string
+	openAiNativeApiKey?: string
+	geminiApiKey?: string
+}): SttProviderRoute[] {
+	const routes: SttProviderRoute[] = []
+	const groq = keys.groqApiKey?.trim()
+	if (groq) {
+		routes.push({
+			provider: "groq",
+			apiKey: groq,
+			endpointUrl: "https://api.groq.com/openai/v1/audio/transcriptions",
+			models: ["whisper-large-v3-turbo", "whisper-large-v3"],
+		})
+	}
+	const openai = keys.openAiApiKey?.trim() || keys.openAiNativeApiKey?.trim()
+	if (openai) {
+		routes.push({
+			provider: "openai",
+			apiKey: openai,
+			endpointUrl: "https://api.openai.com/v1/audio/transcriptions",
+			models: ["gpt-4o-mini-transcribe", "whisper-1"],
+		})
+	}
+	const gemini = keys.geminiApiKey?.trim()
+	if (gemini) {
+		routes.push({
+			provider: "gemini",
+			apiKey: gemini,
+			endpointUrl: "https://generativelanguage.googleapis.com/v1beta/models",
+			models: ["gemini-2.5-flash", "gemini-2.0-flash"],
+		})
+	}
+	return routes
+}
+
+/**
+ * Extracts a concise, sanitized error detail from a provider JSON error body (capped at 160 chars).
+ */
+export function extractSafeProviderErrorDetail(rawBody: string, statusCode: number): string {
+	try {
+		const parsed = JSON.parse(rawBody) as { error?: { message?: string } | string; message?: string }
+		const msg =
+			typeof parsed.error === "string"
+				? parsed.error
+				: typeof parsed.error?.message === "string"
+					? parsed.error.message
+					: typeof parsed.message === "string"
+						? parsed.message
+						: ""
+		const clean = msg.replace(/\s+/g, " ").trim()
+		if (clean) {
+			return clean.length > 160 ? `${clean.slice(0, 160)}…` : clean
+		}
+	} catch {
+		// non-JSON error body
+	}
+	return `HTTP ${statusCode}`
+}
+
+/**
+ * Builds an RFC 7578 `multipart/form-data` Buffer for audio upload without external dependencies.
+ */
+export function buildMultipartAudioBody(params: {
+	boundary: string
+	audio: Buffer
+	filename: string
+	mimeType: string
+	fields: Record<string, string | undefined>
+}): Buffer {
+	const parts: Buffer[] = []
+	const { boundary, audio, filename, mimeType, fields } = params
+	const safeFilename = filename.replace(/["\r\n\\]/g, "_")
+
+	for (const [key, value] of Object.entries(fields)) {
+		if (value === undefined || value === "") continue
+		parts.push(
+			Buffer.from(
+				`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${value}\r\n`,
+				"utf8",
+			),
+		)
+	}
+
+	parts.push(
+		Buffer.from(
+			`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${safeFilename}"\r\nContent-Type: ${mimeType}\r\n\r\n`,
+			"utf8",
+		),
+	)
+	parts.push(audio)
+	parts.push(Buffer.from(`\r\n--${boundary}--\r\n`, "utf8"))
+	return Buffer.concat(parts)
+}

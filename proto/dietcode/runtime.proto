@@ -94,6 +94,7 @@ service RuntimeService {
   rpc repairProject(StringRequest) returns (RuntimeJsonResponse);
   rpc getGitHubStatus(EmptyRequest) returns (RuntimeJsonResponse);
   rpc runGitRemoteAction(RawJsonRequest) returns (RuntimeJsonResponse);
+  rpc transcribeAudio(AudioTranscribeRequest) returns (RuntimeJsonResponse);
 }
 
 message RuntimeJsonResponse {
@@ -212,4 +213,11 @@ message SwarmStreamRequest {
 
 message TaskDeferralRequest {
   optional bool enabled = 1;
+}
+
+message AudioTranscribeRequest {
+  string audio_base64 = 1;
+  string mime_type = 2;
+  optional string language = 3;
+  optional string prompt = 4;
 }

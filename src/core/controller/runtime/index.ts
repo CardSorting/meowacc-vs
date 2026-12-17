@@ -80,6 +80,8 @@ export {
 	setTaskDeferral,
 } from "./automationAndParity"
 
+export { transcribeAudio } from "./transcribeAudio"
+
 export async function subscribeToRuntimeEvents(
 	controller: IController,
 	_request: EmptyRequest,

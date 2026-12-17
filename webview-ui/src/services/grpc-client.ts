@@ -432,6 +432,9 @@ export class RuntimeServiceClient extends ProtoBusClient {
     static async runGitRemoteAction(request: proto.dietcode.RawJsonRequest): Promise<proto.dietcode.RuntimeJsonResponse> {
 		return this.makeUnaryRequest("runGitRemoteAction", request, proto.dietcode.RawJsonRequest.toJSON, proto.dietcode.RuntimeJsonResponse.fromJSON)
 	}
+    static async transcribeAudio(request: proto.dietcode.AudioTranscribeRequest): Promise<proto.dietcode.RuntimeJsonResponse> {
+		return this.makeUnaryRequest("transcribeAudio", request, proto.dietcode.AudioTranscribeRequest.toJSON, proto.dietcode.RuntimeJsonResponse.fromJSON)
+	}
 }
 export class SlashServiceClient extends ProtoBusClient {
 	static override serviceName: string = "dietcode.SlashService"

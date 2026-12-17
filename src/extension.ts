@@ -15,6 +15,7 @@ import {
 } from "@ui/vscode/joyDiagnostics"
 import { VscodeWebviewProvider } from "@ui/vscode/VscodeWebviewProvider"
 import { Logger } from "@infrastructure/logger"
+import "@infrastructure/audio/transcriber"
 import "@infrastructure/security"
 import { createStorageContext } from "@infrastructure/storage/storage-context"
 import * as vscode from "vscode"

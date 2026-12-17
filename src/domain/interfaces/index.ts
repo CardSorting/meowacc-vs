@@ -170,6 +170,31 @@ export interface ISecurityGuard {
 	assertSafeGitRef(ref: string, label?: string): string
 }
 
+export interface AudioTranscriptionInput {
+	audio: Buffer
+	mimeType: string
+	ext: string
+	language?: string
+	prompt?: string
+	apiKeys: {
+		groqApiKey?: string
+		openAiApiKey?: string
+		openAiNativeApiKey?: string
+		geminiApiKey?: string
+	}
+}
+
+export interface AudioTranscriptionResult {
+	text: string
+	provider: string
+	model: string
+	durationMs: number
+}
+
+export interface IAudioTranscriber {
+	transcribe(input: AudioTranscriptionInput, signal?: AbortSignal): Promise<AudioTranscriptionResult>
+}
+
 const NOOP_LOGGER: ILogger = {
 	error() {},
 	warn() {},
@@ -185,6 +210,7 @@ const NOOP_LOGGER: ILogger = {
 let activeDomainLogger: ILogger = NOOP_LOGGER
 let activeDomainHostProvider: IHostProvider | null = null
 let activeDomainSecurityGuard: ISecurityGuard | null = null
+let activeDomainAudioTranscriber: IAudioTranscriber | null = null
 
 export function registerDomainLogger(logger: ILogger): void {
 	activeDomainLogger = logger
@@ -214,6 +240,14 @@ export function getSecurityGuard(): ISecurityGuard {
 		throw new Error("SecurityGuard is not registered.")
 	}
 	return activeDomainSecurityGuard
+}
+
+export function registerAudioTranscriber(transcriber: IAudioTranscriber): void {
+	activeDomainAudioTranscriber = transcriber
+}
+
+export function getAudioTranscriber(): IAudioTranscriber | null {
+	return activeDomainAudioTranscriber
 }
 
 export type { IHeav3nsRuntimeClient }
