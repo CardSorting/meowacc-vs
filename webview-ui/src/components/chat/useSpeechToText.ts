@@ -115,6 +115,7 @@ export function useSpeechToText({
 	const browserFinalPartsRef = useRef<string[]>([])
 	const browserInterimRef = useRef<string>("")
 	const lastFailedAudioRef = useRef<FailedAudioPayload | null>(null)
+	const lastFailedHostRef = useRef<boolean>(false)
 	const startedAtRef = useRef(0)
 	const durationTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 	const meterRafRef = useRef<number | null>(null)
@@ -174,6 +175,7 @@ export function useSpeechToText({
 		const clean = text.trim()
 		if (!clean) return
 		lastFailedAudioRef.current = null
+		lastFailedHostRef.current = false
 		setCanRetry(false)
 		onTranscriptRef.current(clean)
 		setJustTranscribed(true)
@@ -271,6 +273,20 @@ export function useSpeechToText({
 				return
 			}
 
+			// Catch pure digital silence (muted mic / OS permission returning zeros) BEFORE Whisper hallucinates prose.
+			if (
+				audioMeterRanRef.current &&
+				recordedDurationRef.current >= 1200 &&
+				peakAudioLevelRef.current === 0 &&
+				!browserFallback
+			) {
+				setError("No microphone signal detected — check that your mic isn't muted or set to a different input device.")
+				setStatus("idle")
+				setInterimText("")
+				setElapsedMs(0)
+				return
+			}
+
 			setStatus("transcribing")
 			try {
 				const arrayBuf = await blobToArrayBuffer(blob)
@@ -293,14 +309,14 @@ export function useSpeechToText({
 		[commitTranscript, uploadForTranscription],
 	)
 
-	const finalizeHostCapture = useCallback(
-		async (epoch: number) => {
+	const runHostCaptureTranscription = useCallback(
+		async (action: "stop" | "retry", epoch: number) => {
 			setStatus("transcribing")
 			setError(null)
 			try {
 				const res = await RuntimeServiceClient.controlVoiceCapture(
 					VoiceCaptureRequest.create({
-						action: "stop",
+						action,
 						language: language || (typeof navigator !== "undefined" ? navigator.language?.split("-")[0] : undefined),
 						prompt: contextPromptRef.current || undefined,
 					}),
@@ -313,13 +329,28 @@ export function useSpeechToText({
 						commitTranscript(transcript)
 						setError(null)
 					} else {
+						lastFailedHostRef.current = false
+						setCanRetry(false)
 						setError("No speech detected in the host microphone recording.")
 					}
 				} else {
+					let retryable = false
+					if (res.json) {
+						try {
+							const meta = JSON.parse(res.json) as { retryable?: boolean; silent?: boolean }
+							retryable = meta.retryable === true && meta.silent !== true
+						} catch {
+							// ignore non-JSON error payload
+						}
+					}
+					lastFailedHostRef.current = retryable
+					setCanRetry(retryable)
 					setError(res.error || "Host microphone transcription failed.")
 				}
 			} catch (err) {
 				if (epoch !== sessionEpochRef.current) return
+				lastFailedHostRef.current = true
+				setCanRetry(true)
 				setError(err instanceof Error ? err.message : "Host microphone transcription failed.")
 			} finally {
 				if (epoch === sessionEpochRef.current) {
@@ -333,6 +364,13 @@ export function useSpeechToText({
 			}
 		},
 		[commitTranscript, language],
+	)
+
+	const finalizeHostCapture = useCallback(
+		async (epoch: number) => {
+			await runHostCaptureTranscription("stop", epoch)
+		},
+		[runHostCaptureTranscription],
 	)
 
 	const stopRecording = useCallback(() => {
@@ -398,16 +436,23 @@ export function useSpeechToText({
 	}, [releaseHardwareResources, stopBrowserRecognition])
 
 	const retryTranscription = useCallback(async () => {
+		if (statusRef.current !== "idle") return
+		if (lastFailedHostRef.current) {
+			const epoch = ++sessionEpochRef.current
+			await runHostCaptureTranscription("retry", epoch)
+			return
+		}
 		const saved = lastFailedAudioRef.current
-		if (!saved || statusRef.current !== "idle") return
+		if (!saved) return
 		const epoch = ++sessionEpochRef.current
 		await uploadForTranscription(saved, epoch)
-	}, [uploadForTranscription])
+	}, [runHostCaptureTranscription, uploadForTranscription])
 
 	const startRecording = useCallback(async () => {
 		if (disabled || statusRef.current !== "idle") return
 		const epoch = ++sessionEpochRef.current
 		lastFailedAudioRef.current = null
+		lastFailedHostRef.current = false
 		setCanRetry(false)
 		setError(null)
 		setJustTranscribed(false)
@@ -626,17 +671,24 @@ export function useSpeechToText({
 	}, [startRecording, stopRecording])
 
 	const dismissError = useCallback(() => {
+		const hadHostRetry = lastFailedHostRef.current
 		lastFailedAudioRef.current = null
+		lastFailedHostRef.current = false
 		setCanRetry(false)
 		setError(null)
+		if (hadHostRetry) {
+			void RuntimeServiceClient.controlVoiceCapture(VoiceCaptureRequest.create({ action: "cancel" })).catch(() => undefined)
+		}
 	}, [])
 
 	// Strict unmount cleanup — zero microphone, AudioContext, host-process, or timer leaks
 	useEffect(() => {
 		return () => {
 			const wasHost = captureModeRef.current === "host"
+			const hadHostRetry = lastFailedHostRef.current
 			sessionEpochRef.current += 1
 			lastFailedAudioRef.current = null
+			lastFailedHostRef.current = false
 			stopBrowserRecognition(true)
 			const recorder = recorderRef.current
 			recorderRef.current = null
@@ -647,7 +699,7 @@ export function useSpeechToText({
 					// ignore
 				}
 			}
-			if (wasHost) {
+			if (wasHost || hadHostRetry) {
 				void RuntimeServiceClient.controlVoiceCapture(VoiceCaptureRequest.create({ action: "cancel" })).catch(
 					() => undefined,
 				)

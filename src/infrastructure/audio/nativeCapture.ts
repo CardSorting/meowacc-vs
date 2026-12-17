@@ -9,13 +9,21 @@ import {
 	type NativeVoiceCaptureStatus,
 	registerNativeVoiceCapture,
 } from "@domain/interfaces/index"
-import { getNativeCaptureSpecs, MAX_AUDIO_BYTES, type NativeCaptureSpec } from "@plumbing/audio"
+import {
+	getNativeCaptureSpecs,
+	MAX_AUDIO_BYTES,
+	type NativeCaptureSpec,
+	parseAvfoundationAudioDevice,
+	parseDshowAudioDevice,
+} from "@plumbing/audio"
 import { buildRuntimeSpawnEnv } from "@plumbing/shell"
 import { findAudioExecutableOnPath } from "./probe"
 
 const MAX_CAPTURE_MS = 120_000
 const STARTUP_VERIFY_MS = 220
 const STOP_GRACE_MS = 2500
+const DEVICE_PROBE_TIMEOUT_MS = 3000
+const DEVICE_CACHE_TTL_MS = 30_000
 
 interface ActiveNativeRecording {
 	proc: ChildProcessWithoutNullStreams
@@ -25,6 +33,34 @@ interface ActiveNativeRecording {
 	startedAt: number
 	stderrTail: string[]
 	watchdog: ReturnType<typeof setTimeout>
+}
+
+interface PendingNativeStartup {
+	proc: ChildProcessWithoutNullStreams
+	stopMethod: "stdin-q" | "sigint"
+	tempDir: string
+}
+
+interface FfmpegDeviceOverrides {
+	darwinAvfoundationInput?: string
+	win32DshowAudioDevice?: string
+}
+
+function runFfmpegDeviceProbe(
+	ffmpegPath: string,
+	args: string[],
+	env: NodeJS.ProcessEnv,
+): Promise<string> {
+	return new Promise<string>((resolve) => {
+		execFile(
+			ffmpegPath,
+			args,
+			{ timeout: DEVICE_PROBE_TIMEOUT_MS, windowsHide: true, env, maxBuffer: 512 * 1024 },
+			(_err, stdout, stderr) => {
+				resolve(`${stderr ?? ""}\n${stdout ?? ""}`)
+			},
+		)
+	})
 }
 
 function terminateChildProcess(proc: ChildProcessWithoutNullStreams, stopMethod: "stdin-q" | "sigint", immediate: boolean): Promise<void> {
@@ -101,16 +137,88 @@ function terminateChildProcess(proc: ChildProcessWithoutNullStreams, stopMethod:
  */
 export class NativeVoiceCapture implements INativeVoiceCapture {
 	private active: ActiveNativeRecording | null = null
+	private pendingStartup: PendingNativeStartup | null = null
+	private lastRecording: NativeVoiceCaptureResult | null = null
+	private captureEpoch = 0
+	private deviceCache: { key: string; expiresAt: number; overrides: FfmpegDeviceOverrides } | null = null
 
-	private resolveAvailableSpec(outputPath: string): { spec: NativeCaptureSpec; fullPath: string } | null {
-		const specs = getNativeCaptureSpecs(process.platform, outputPath)
+	private resolveAvailableSpecs(
+		outputPath: string,
+		overrides?: FfmpegDeviceOverrides,
+	): Array<{ spec: NativeCaptureSpec; fullPath: string }> {
+		const specs = getNativeCaptureSpecs(process.platform, outputPath, overrides)
+		const resolved: Array<{ spec: NativeCaptureSpec; fullPath: string }> = []
+		const pathCache = new Map<string, string | null>()
 		for (const spec of specs) {
-			const found = findAudioExecutableOnPath([spec.binary])
-			if (found) {
-				return { spec, fullPath: found.fullPath }
+			let fullPath = pathCache.get(spec.binary)
+			if (fullPath === undefined) {
+				fullPath = findAudioExecutableOnPath([spec.binary])?.fullPath ?? null
+				pathCache.set(spec.binary, fullPath)
+			}
+			if (fullPath) {
+				resolved.push({ spec, fullPath })
 			}
 		}
-		return null
+		return resolved
+	}
+
+	private async resolveFfmpegDeviceOverrides(
+		ffmpegPath: string,
+		env: NodeJS.ProcessEnv,
+	): Promise<FfmpegDeviceOverrides> {
+		if (process.platform !== "darwin" && process.platform !== "win32") {
+			return {}
+		}
+		const cacheKey = `${process.platform}:${ffmpegPath}`
+		const now = Date.now()
+		if (this.deviceCache && this.deviceCache.key === cacheKey && this.deviceCache.expiresAt > now) {
+			return this.deviceCache.overrides
+		}
+
+		let overrides: FfmpegDeviceOverrides = {}
+		if (process.platform === "darwin") {
+			const output = await runFfmpegDeviceProbe(
+				ffmpegPath,
+				["-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", ""],
+				env,
+			)
+			overrides = { darwinAvfoundationInput: parseAvfoundationAudioDevice(output) }
+		} else if (process.platform === "win32") {
+			const output = await runFfmpegDeviceProbe(
+				ffmpegPath,
+				["-hide_banner", "-f", "dshow", "-list_devices", "true", "-i", "dummy"],
+				env,
+			)
+			const dshowDevice = parseDshowAudioDevice(output)
+			if (dshowDevice) {
+				overrides = { win32DshowAudioDevice: dshowDevice }
+			}
+		}
+
+		this.deviceCache = { key: cacheKey, expiresAt: now + DEVICE_CACHE_TTL_MS, overrides }
+		return overrides
+	}
+
+	private async teardownActiveAndPending(): Promise<void> {
+		const pending = this.pendingStartup
+		this.pendingStartup = null
+		if (pending) {
+			try {
+				await terminateChildProcess(pending.proc, pending.stopMethod, true)
+			} finally {
+				await fsp.rm(pending.tempDir, { recursive: true, force: true }).catch(() => undefined)
+			}
+		}
+
+		const session = this.active
+		this.active = null
+		if (!session) return
+		clearTimeout(session.watchdog)
+		try {
+			await terminateChildProcess(session.proc, session.spec.stopMethod, true)
+		} finally {
+			await fsp.rm(session.tempDir, { recursive: true, force: true }).catch(() => undefined)
+		}
 	}
 
 	public getStatus(): NativeVoiceCaptureStatus {
@@ -120,26 +228,37 @@ export class NativeVoiceCapture implements INativeVoiceCapture {
 				backend: this.active.spec.binary,
 				available: true,
 				availableBackend: this.active.spec.binary,
+				hasRetryAudio: Boolean(this.lastRecording),
 			}
 		}
-		const resolved = this.resolveAvailableSpec("probe.wav")
+		const first = this.resolveAvailableSpecs("probe.wav")[0]
 		return {
 			capturing: false,
-			available: Boolean(resolved),
-			availableBackend: resolved?.spec.binary,
+			available: Boolean(first),
+			availableBackend: first?.spec.binary,
+			hasRetryAudio: Boolean(this.lastRecording),
 		}
 	}
 
+	public getLastRecording(): NativeVoiceCaptureResult | null {
+		return this.lastRecording
+	}
+
+	public clearLastRecording(): void {
+		this.lastRecording = null
+	}
+
 	public async start(): Promise<{ backend: string }> {
-		if (this.active) {
-			await this.cancel()
+		const epoch = ++this.captureEpoch
+		this.lastRecording = null
+		await this.teardownActiveAndPending()
+		if (epoch !== this.captureEpoch) {
+			throw new Error("Host microphone capture was cancelled.")
 		}
 
-		const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), "meowacc-mic-"))
-		const outputPath = path.join(tempDir, "capture.wav")
-		const resolved = this.resolveAvailableSpec(outputPath)
-		if (!resolved) {
-			await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+		const env = buildRuntimeSpawnEnv(process.env, { homeDir: os.homedir() })
+		const initialSpecs = this.resolveAvailableSpecs("probe.wav")
+		if (initialSpecs.length === 0) {
 			const installHint =
 				process.platform === "darwin"
 					? "Install ffmpeg or sox (`brew install ffmpeg`)"
@@ -149,61 +268,109 @@ export class NativeVoiceCapture implements INativeVoiceCapture {
 			throw new Error(`No native microphone capture tool found on host PATH. ${installHint}.`)
 		}
 
-		const env = buildRuntimeSpawnEnv(process.env, { homeDir: os.homedir() })
-		const proc = spawn(resolved.fullPath, resolved.spec.args, {
-			stdio: ["pipe", "pipe", "pipe"],
-			windowsHide: true,
-			env,
-		})
-		const stderrTail: string[] = []
-		proc.stderr.setEncoding("utf8")
-		proc.stderr.on("data", (chunk: string) => {
-			for (const line of chunk.split(/\r?\n/)) {
-				const clean = line.trim()
-				if (clean) {
-					stderrTail.push(clean)
-					if (stderrTail.length > 8) stderrTail.shift()
-				}
-			}
-		})
+		const ffmpegCandidate = initialSpecs.find((c) => c.spec.binary === "ffmpeg")
+		const overrides = ffmpegCandidate
+			? await this.resolveFfmpegDeviceOverrides(ffmpegCandidate.fullPath, env)
+			: {}
+		if (epoch !== this.captureEpoch) {
+			throw new Error("Host microphone capture was cancelled.")
+		}
 
-		const earlyExit = await new Promise<string | null>((resolve) => {
-			let settled = false
-			const finish = (errMsg: string | null) => {
-				if (settled) return
-				settled = true
-				clearTimeout(timer)
-				resolve(errMsg)
+		const errors: string[] = []
+		const probeSpecs = this.resolveAvailableSpecs("probe.wav", overrides)
+		for (let i = 0; i < probeSpecs.length; i += 1) {
+			if (epoch !== this.captureEpoch) {
+				throw new Error("Host microphone capture was cancelled.")
 			}
-			proc.once("error", (err) => finish(err.message))
-			proc.once("exit", (code) => {
-				const detail = stderrTail.slice(-2).join(" | ")
-				finish(detail || `${resolved.spec.binary} exited immediately (code ${code ?? "unknown"}).`)
+
+			const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), "meowacc-mic-"))
+			if (epoch !== this.captureEpoch) {
+				await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+				throw new Error("Host microphone capture was cancelled.")
+			}
+			const outputPath = path.join(tempDir, "capture.wav")
+			const candidate = this.resolveAvailableSpecs(outputPath, overrides)[i]
+			if (!candidate) {
+				await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+				continue
+			}
+
+			const proc = spawn(candidate.fullPath, candidate.spec.args, {
+				stdio: ["pipe", "pipe", "pipe"],
+				windowsHide: true,
+				env,
 			})
-			const timer = setTimeout(() => finish(null), STARTUP_VERIFY_MS)
-			timer.unref?.()
-		})
+			const pendingEntry: PendingNativeStartup = {
+				proc,
+				stopMethod: candidate.spec.stopMethod,
+				tempDir,
+			}
+			this.pendingStartup = pendingEntry
 
-		if (earlyExit) {
-			await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
-			throw new Error(`Host microphone capture failed to start (${resolved.spec.binary}): ${earlyExit}`)
+			const stderrTail: string[] = []
+			proc.stderr.setEncoding("utf8")
+			proc.stderr.on("data", (chunk: string) => {
+				for (const line of chunk.split(/\r?\n/)) {
+					const clean = line.trim()
+					if (clean) {
+						stderrTail.push(clean)
+						if (stderrTail.length > 8) stderrTail.shift()
+					}
+				}
+			})
+
+			const earlyExit = await new Promise<string | null>((resolve) => {
+				let settled = false
+				const finish = (errMsg: string | null) => {
+					if (settled) return
+					settled = true
+					clearTimeout(timer)
+					resolve(errMsg)
+				}
+				proc.once("error", (err) => finish(err.message))
+				proc.once("exit", (code) => {
+					const detail = stderrTail.slice(-2).join(" | ")
+					finish(detail || `${candidate.spec.binary} exited immediately (code ${code ?? "unknown"}).`)
+				})
+				const timer = setTimeout(() => finish(null), STARTUP_VERIFY_MS)
+				timer.unref?.()
+			})
+
+			if (this.pendingStartup === pendingEntry) {
+				this.pendingStartup = null
+			}
+
+			if (epoch !== this.captureEpoch) {
+				await terminateChildProcess(proc, candidate.spec.stopMethod, true)
+				await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+				throw new Error("Host microphone capture was cancelled.")
+			}
+
+			if (earlyExit) {
+				await terminateChildProcess(proc, candidate.spec.stopMethod, true)
+				await fsp.rm(tempDir, { recursive: true, force: true }).catch(() => undefined)
+				errors.push(`${candidate.spec.binary}: ${earlyExit}`)
+				continue
+			}
+
+			const watchdog = setTimeout(() => {
+				void this.cancel()
+			}, MAX_CAPTURE_MS)
+			watchdog.unref?.()
+
+			this.active = {
+				proc,
+				spec: candidate.spec,
+				tempDir,
+				outputPath,
+				startedAt: Date.now(),
+				stderrTail,
+				watchdog,
+			}
+			return { backend: candidate.spec.binary }
 		}
 
-		const watchdog = setTimeout(() => {
-			void this.cancel()
-		}, MAX_CAPTURE_MS)
-		watchdog.unref?.()
-
-		this.active = {
-			proc,
-			spec: resolved.spec,
-			tempDir,
-			outputPath,
-			startedAt: Date.now(),
-			stderrTail,
-			watchdog,
-		}
-		return { backend: resolved.spec.binary }
+		throw new Error(`Host microphone capture failed to start (${errors.join("; ") || "all backends failed"}).`)
 	}
 
 	public async stop(): Promise<NativeVoiceCaptureResult> {
@@ -224,28 +391,24 @@ export class NativeVoiceCapture implements INativeVoiceCapture {
 				throw new Error(`Host recording exceeded maximum allowed size (${Math.round(MAX_AUDIO_BYTES / (1024 * 1024))} MiB).`)
 			}
 			const audio = await fsp.readFile(session.outputPath)
-			return {
+			const result: NativeVoiceCaptureResult = {
 				audio,
 				mimeType: "audio/wav",
 				ext: ".wav",
 				backend: session.spec.binary,
 				durationMs: Math.max(0, Date.now() - session.startedAt),
 			}
+			this.lastRecording = result
+			return result
 		} finally {
 			await fsp.rm(session.tempDir, { recursive: true, force: true }).catch(() => undefined)
 		}
 	}
 
 	public async cancel(): Promise<void> {
-		const session = this.active
-		this.active = null
-		if (!session) return
-		clearTimeout(session.watchdog)
-		try {
-			await terminateChildProcess(session.proc, session.spec.stopMethod, true)
-		} finally {
-			await fsp.rm(session.tempDir, { recursive: true, force: true }).catch(() => undefined)
-		}
+		this.captureEpoch += 1
+		this.lastRecording = null
+		await this.teardownActiveAndPending()
 	}
 
 	public async dispose(): Promise<void> {

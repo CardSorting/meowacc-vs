@@ -239,4 +239,48 @@ describe("VoiceInputBar & useSpeechToText", () => {
 			expect.objectContaining({ action: "stop", prompt: "Files: StreamingDiffCard.tsx" }),
 		)
 	})
+
+	it("supports 1-click Retry for failed host-mode transcription and hides Retry on silent-mic errors", async () => {
+		const permDenied = Object.assign(new Error("Permission denied"), { name: "NotAllowedError" })
+		Object.defineProperty(navigator, "mediaDevices", {
+			value: { getUserMedia: vi.fn().mockRejectedValue(permDenied) },
+			configurable: true,
+		})
+		Object.defineProperty(globalThis, "MediaRecorder", { value: class {}, configurable: true })
+		vi.mocked(RuntimeServiceClient.controlVoiceCapture).mockReset()
+		vi.mocked(RuntimeServiceClient.controlVoiceCapture)
+			.mockResolvedValueOnce({ ok: true, json: JSON.stringify({ capturing: true, backend: "ffmpeg" }) } as never)
+			.mockResolvedValueOnce({
+				ok: false,
+				json: JSON.stringify({ retryable: true }),
+				error: "Temporary Groq timeout",
+			} as never)
+			.mockResolvedValueOnce({
+				ok: true,
+				json: JSON.stringify({ text: "Recovered via host retry", provider: "groq", backend: "ffmpeg" }),
+			} as never)
+
+		const onTranscript = vi.fn()
+		render(<VoiceHarness onTranscript={onTranscript} />)
+
+		await act(async () => {
+			fireEvent.click(screen.getByTestId("voice-input-button"))
+		})
+		await act(async () => {
+			fireEvent.click(screen.getByTestId("voice-stop-btn"))
+		})
+
+		await waitFor(() => expect(screen.getByTestId("voice-input-error")).toHaveTextContent("Temporary Groq timeout"))
+		expect(screen.getByTestId("voice-retry-btn")).toBeInTheDocument()
+
+		await act(async () => {
+			fireEvent.click(screen.getByTestId("voice-retry-btn"))
+		})
+
+		await waitFor(() => expect(onTranscript).toHaveBeenCalledWith("Recovered via host retry"))
+		expect(RuntimeServiceClient.controlVoiceCapture).toHaveBeenNthCalledWith(
+			3,
+			expect.objectContaining({ action: "retry", prompt: "Files: StreamingDiffCard.tsx" }),
+		)
+	})
 })

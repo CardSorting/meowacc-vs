@@ -5,9 +5,37 @@ import {
 	decodeBoundedAudioBase64,
 	extractSafeProviderErrorDetail,
 	getNativeCaptureSpecs,
+	inspectPcmWavAudio,
 	normalizeAudioMimeType,
+	parseAvfoundationAudioDevice,
+	parseDshowAudioDevice,
 	resolveSttProviderOrder,
 } from "../audio"
+
+function buildTestPcmWav(durationMs: number, amplitude: number): Buffer {
+	const sampleRate = 16000
+	const sampleCount = Math.round((sampleRate * durationMs) / 1000)
+	const dataSize = sampleCount * 2
+	const buf = Buffer.alloc(44 + dataSize)
+	buf.write("RIFF", 0, "ascii")
+	buf.writeUInt32LE(36 + dataSize, 4)
+	buf.write("WAVE", 8, "ascii")
+	buf.write("fmt ", 12, "ascii")
+	buf.writeUInt32LE(16, 16) // PCM fmt chunk size
+	buf.writeUInt16LE(1, 20) // PCM format
+	buf.writeUInt16LE(1, 22) // mono
+	buf.writeUInt32LE(sampleRate, 24)
+	buf.writeUInt32LE(sampleRate * 2, 28) // byte rate
+	buf.writeUInt16LE(2, 32) // block align
+	buf.writeUInt16LE(16, 34) // bits per sample
+	buf.write("data", 36, "ascii")
+	buf.writeUInt32LE(dataSize, 40)
+	for (let i = 0; i < sampleCount; i += 1) {
+		const sample = Math.round(Math.sin((2 * Math.PI * 440 * i) / sampleRate) * amplitude * 32767)
+		buf.writeInt16LE(sample, 44 + i * 2)
+	}
+	return buf
+}
 
 describe("audio plumbing for speech-to-text", () => {
 	it("normalizes audio MIME types with codec parameters and rejects non-audio MIME types", () => {
@@ -64,15 +92,57 @@ describe("audio plumbing for speech-to-text", () => {
 	})
 
 	it("builds cross-platform 16kHz PCM WAV native capture specs for darwin, linux, and win32", () => {
-		const macSpecs = getNativeCaptureSpecs("darwin", "/tmp/a.wav")
+		const macSpecs = getNativeCaptureSpecs("darwin", "/tmp/a.wav", { darwinAvfoundationInput: ":1" })
 		expect(macSpecs.map((s) => s.binary)).toEqual(["rec", "ffmpeg"])
 		expect(macSpecs[1]?.stopMethod).toBe("stdin-q")
+		expect(macSpecs[1]?.args).toContain(":1")
 
 		const linuxSpecs = getNativeCaptureSpecs("linux", "/tmp/a.wav")
-		expect(linuxSpecs.map((s) => s.binary)).toEqual(["pw-record", "parecord", "arecord", "rec", "ffmpeg"])
+		expect(linuxSpecs.map((s) => s.binary)).toEqual(["pw-record", "parecord", "arecord", "rec", "ffmpeg", "ffmpeg"])
+		expect(linuxSpecs[4]?.args).toContain("pulse")
+		expect(linuxSpecs[5]?.args).toContain("alsa")
 
-		const winSpecs = getNativeCaptureSpecs("win32", "C:\\temp\\a.wav")
+		const winSpecs = getNativeCaptureSpecs("win32", "C:\\temp\\a.wav", {
+			win32DshowAudioDevice: "Microphone Array (Realtek(R) Audio)",
+		})
 		expect(winSpecs.map((s) => s.binary)).toEqual(["ffmpeg", "sox"])
 		expect(winSpecs[0]?.args).toContain("dshow")
+		expect(winSpecs[0]?.args).toContain("audio=Microphone Array (Realtek(R) Audio)")
+	})
+
+	it("parses macOS avfoundation and Windows dshow audio devices while skipping virtual loopback mics", () => {
+		const macStderr = [
+			"[AVFoundation indev @ 0x600001] AVFoundation video devices:",
+			"[AVFoundation indev @ 0x600001] [0] FaceTime HD Camera",
+			"[AVFoundation indev @ 0x600001] AVFoundation audio devices:",
+			"[AVFoundation indev @ 0x600001] [0] BlackHole 2ch",
+			"[AVFoundation indev @ 0x600001] [1] MacBook Pro Microphone",
+		].join("\n")
+		expect(parseAvfoundationAudioDevice(macStderr)).toBe(":1")
+		expect(parseAvfoundationAudioDevice("")).toBe(":0")
+
+		const winStderr = [
+			'[dshow @ 000002] "VB-Audio Virtual Cable" (audio)',
+			'[dshow @ 000002]   Alternative name "@device_cm_{123}"',
+			'[dshow @ 000002] "Microphone Array (Realtek(R) Audio)" (audio)',
+			'[dshow @ 000002]   Alternative name "@device_cm_{456}"',
+		].join("\n")
+		expect(parseDshowAudioDevice(winStderr)).toBe("Microphone Array (Realtek(R) Audio)")
+		expect(parseDshowAudioDevice("no devices")).toBeNull()
+	})
+
+	it("inspects 16-bit PCM WAV buffers to detect digital silence vs spoken audio accurately", () => {
+		const silentWav = buildTestPcmWav(1200, 0)
+		const silentInfo = inspectPcmWavAudio(silentWav)
+		expect(silentInfo).toMatchObject({ valid: true, durationMs: 1200, isSilent: true, peakLevel: 0 })
+
+		const voiceWav = buildTestPcmWav(1000, 0.5)
+		const voiceInfo = inspectPcmWavAudio(voiceWav)
+		expect(voiceInfo.valid).toBe(true)
+		expect(voiceInfo.durationMs).toBe(1000)
+		expect(voiceInfo.isSilent).toBe(false)
+		expect(voiceInfo.peakLevel).toBeGreaterThan(0.45)
+
+		expect(inspectPcmWavAudio(Buffer.from("not-a-wav")).valid).toBe(false)
 	})
 })

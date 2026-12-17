@@ -176,11 +176,159 @@ export interface NativeCaptureSpec {
 }
 
 /**
+ * Parses `ffmpeg -f avfoundation -list_devices true -i ""` stderr output on macOS and returns
+ * the best audio input index (preferring physical mics over virtual loopback devices like BlackHole/OBS).
+ */
+export function parseAvfoundationAudioDevice(stderrOutput: string): string {
+	const lines = stderrOutput.split(/\r?\n/)
+	let inAudioSection = false
+	const devices: Array<{ index: string; name: string }> = []
+
+	for (const line of lines) {
+		if (/AVFoundation audio devices:/i.test(line)) {
+			inAudioSection = true
+			continue
+		}
+		if (/AVFoundation video devices:/i.test(line)) {
+			inAudioSection = false
+			continue
+		}
+		if (!inAudioSection) continue
+		const m = /\[(\d+)\]\s+(.+)$/.exec(line)
+		if (m?.[1] && m[2]) {
+			devices.push({ index: m[1], name: m[2].trim() })
+		}
+	}
+
+	if (devices.length === 0) return ":0"
+	const nonVirtual = devices.find((d) => !/(blackhole|loopback|soundflower|virtual|teams|zoom|obs)/i.test(d.name))
+	return `:${(nonVirtual ?? devices[0]!).index}`
+}
+
+/**
+ * Parses `ffmpeg -f dshow -list_devices true -i dummy` stderr output on Windows and returns
+ * the first DirectShow audio capture device name (required by dshow; `audio=default` does not exist).
+ */
+export function parseDshowAudioDevice(stderrOutput: string): string | null {
+	const lines = stderrOutput.split(/\r?\n/)
+	let inAudioSection = false
+	const devices: string[] = []
+
+	for (const line of lines) {
+		if (/DirectShow audio devices/i.test(line)) {
+			inAudioSection = true
+			continue
+		}
+		if (/DirectShow video devices/i.test(line)) {
+			inAudioSection = false
+			continue
+		}
+		if (/Alternative name/i.test(line)) continue
+		// Newer ffmpeg tags devices inline with `"Device Name" (audio)` even without section header
+		const inlineAudio = /"([^"]+)"\s*\(audio\)/i.exec(line)
+		if (inlineAudio?.[1]) {
+			devices.push(inlineAudio[1].trim())
+			continue
+		}
+		if (inAudioSection) {
+			const quoted = /"([^"]+)"/.exec(line)
+			if (quoted?.[1]) {
+				devices.push(quoted[1].trim())
+			}
+		}
+	}
+
+	if (devices.length === 0) return null
+	const nonVirtual = devices.find((name) => !/(vb-audio|virtual|cable output|stereo mix)/i.test(name))
+	return nonVirtual ?? devices[0]!
+}
+
+export interface WavAudioInspection {
+	valid: boolean
+	durationMs: number
+	peakLevel: number
+	rmsLevel: number
+	isSilent: boolean
+}
+
+/**
+ * Inspects a 16-bit PCM RIFF/WAVE buffer to measure true duration, peak amplitude, and RMS energy,
+ * allowing dead-silent/muted microphone recordings to be caught before Whisper hallucinates prose.
+ */
+export function inspectPcmWavAudio(wav: Buffer): WavAudioInspection {
+	if (wav.byteLength < 44 || wav.toString("ascii", 0, 4) !== "RIFF" || wav.toString("ascii", 8, 12) !== "WAVE") {
+		return { valid: false, durationMs: 0, peakLevel: 0, rmsLevel: 0, isSilent: false }
+	}
+
+	let offset = 12
+	let sampleRate = 16000
+	let channels = 1
+	let bitsPerSample = 16
+	let dataOffset = -1
+	let dataSize = 0
+
+	while (offset + 8 <= wav.byteLength) {
+		const chunkId = wav.toString("ascii", offset, offset + 4)
+		const chunkSize = wav.readUInt32LE(offset + 4)
+		const payloadStart = offset + 8
+		if (chunkId === "fmt " && payloadStart + 16 <= wav.byteLength) {
+			channels = Math.max(1, wav.readUInt16LE(payloadStart + 2))
+			sampleRate = Math.max(1, wav.readUInt32LE(payloadStart + 4))
+			bitsPerSample = wav.readUInt16LE(payloadStart + 14)
+		} else if (chunkId === "data") {
+			dataOffset = payloadStart
+			dataSize = Math.min(chunkSize, wav.byteLength - payloadStart)
+			break
+		}
+		offset = payloadStart + chunkSize + (chunkSize % 2)
+	}
+
+	if (dataOffset === -1 || dataSize <= 0 || bitsPerSample !== 16) {
+		return { valid: false, durationMs: 0, peakLevel: 0, rmsLevel: 0, isSilent: false }
+	}
+
+	const bytesPerSecond = sampleRate * channels * (bitsPerSample / 8)
+	const durationMs = Math.round((dataSize / bytesPerSecond) * 1000)
+	const sampleCount = Math.floor(dataSize / 2)
+	if (sampleCount === 0) {
+		return { valid: true, durationMs: 0, peakLevel: 0, rmsLevel: 0, isSilent: true }
+	}
+
+	let peak = 0
+	let sumSq = 0
+	// Stride large buffers safely while preserving full accuracy on typical recordings
+	const stride = sampleCount > 320_000 ? 4 : 1
+	let sampled = 0
+	for (let i = 0; i < sampleCount; i += stride) {
+		const val = wav.readInt16LE(dataOffset + i * 2) / 32768
+		const abs = Math.abs(val)
+		if (abs > peak) peak = abs
+		sumSq += val * val
+		sampled += 1
+	}
+
+	const rmsLevel = sampled > 0 ? Math.sqrt(sumSq / sampled) : 0
+	const isSilent = peak < 0.004 && rmsLevel < 0.0015
+	return {
+		valid: true,
+		durationMs,
+		peakLevel: Number(peak.toFixed(4)),
+		rmsLevel: Number(rmsLevel.toFixed(4)),
+		isSilent,
+	}
+}
+
+/**
  * Returns ordered, cross-platform native microphone capture command specifications recording
  * 16kHz mono 16-bit PCM WAV directly (compatible with Groq, OpenAI, Gemini, and whisper.cpp).
  */
-export function getNativeCaptureSpecs(platform: string, outputPath: string): NativeCaptureSpec[] {
+export function getNativeCaptureSpecs(
+	platform: string,
+	outputPath: string,
+	deviceOverrides?: { darwinAvfoundationInput?: string; win32DshowAudioDevice?: string },
+): NativeCaptureSpec[] {
 	if (platform === "darwin") {
+		const avInput = deviceOverrides?.darwinAvfoundationInput || ":0"
 		return [
 			{
 				binary: "rec",
@@ -197,7 +345,7 @@ export function getNativeCaptureSpecs(platform: string, outputPath: string): Nat
 					"-f",
 					"avfoundation",
 					"-i",
-					":default",
+					avInput,
 					"-ar",
 					"16000",
 					"-ac",
@@ -212,6 +360,9 @@ export function getNativeCaptureSpecs(platform: string, outputPath: string): Nat
 	}
 
 	if (platform === "win32") {
+		const dshowInput = deviceOverrides?.win32DshowAudioDevice
+			? `audio=${deviceOverrides.win32DshowAudioDevice}`
+			: "audio=default"
 		return [
 			{
 				binary: "ffmpeg",
@@ -223,7 +374,7 @@ export function getNativeCaptureSpecs(platform: string, outputPath: string): Nat
 					"-f",
 					"dshow",
 					"-i",
-					"audio=default",
+					dshowInput,
 					"-ar",
 					"16000",
 					"-ac",
@@ -272,6 +423,27 @@ export function getNativeCaptureSpecs(platform: string, outputPath: string): Nat
 				"-y",
 				"-f",
 				"pulse",
+				"-i",
+				"default",
+				"-ar",
+				"16000",
+				"-ac",
+				"1",
+				"-c:a",
+				"pcm_s16le",
+				outputPath,
+			],
+			stopMethod: "stdin-q",
+		},
+		{
+			binary: "ffmpeg",
+			args: [
+				"-hide_banner",
+				"-loglevel",
+				"error",
+				"-y",
+				"-f",
+				"alsa",
 				"-i",
 				"default",
 				"-ar",

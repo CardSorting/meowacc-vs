@@ -200,6 +200,7 @@ export interface NativeVoiceCaptureStatus {
 	backend?: string
 	available: boolean
 	availableBackend?: string
+	hasRetryAudio?: boolean
 }
 
 export interface NativeVoiceCaptureResult {
@@ -215,6 +216,8 @@ export interface INativeVoiceCapture {
 	stop(): Promise<NativeVoiceCaptureResult>
 	cancel(): Promise<void>
 	getStatus(): NativeVoiceCaptureStatus
+	getLastRecording(): NativeVoiceCaptureResult | null
+	clearLastRecording(): void
 	dispose(): Promise<void>
 }
 
