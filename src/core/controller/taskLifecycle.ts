@@ -15,6 +15,7 @@ export interface TaskLifecycleHost {
 	getCurrentTask(): HistoryItem | undefined
 	setCurrentTask(task: HistoryItem | undefined): void
 	setActiveRunId(id: string | undefined): void
+	getActiveRunId(): string | undefined
 	setActiveApiReq(ts: number | undefined, text: string | undefined): void
 	getPendingApprovalId(): string | undefined
 	setPendingApprovalId(id: string | undefined): void
@@ -212,5 +213,58 @@ export async function handleAskResponseLifecycle(host: TaskLifecycleHost, reques
 				taskSettings: undefined,
 			})
 		}
+	}
+}
+
+export async function cancelActiveTaskLifecycle(
+	host: TaskLifecycleHost,
+	runtime: IHeav3nsRuntimeClient | null,
+	onWarn: (msg: string, err: unknown) => void,
+): Promise<void> {
+	const approvalId = host.getPendingApprovalId()
+	host.setPendingApprovalId(undefined)
+
+	const msgs = host.getMessages()
+	const lastMsg = msgs.at(-1)
+	let mutatedMessage = false
+	if (lastMsg?.type === "ask" && lastMsg.ask === "command") {
+		msgs[msgs.length - 1] = {
+			...lastMsg,
+			commandCompleted: true,
+			commandExecution: { status: "cancelled", detail: "Cancelled by user." },
+		}
+		mutatedMessage = true
+	} else if (
+		lastMsg?.type === "say" &&
+		lastMsg.say === "command" &&
+		(lastMsg.partial === true || lastMsg.commandExecution?.status === "running")
+	) {
+		msgs[msgs.length - 1] = {
+			...lastMsg,
+			commandExecution: { status: "stopping", detail: "Stop requested. Waiting for terminal confirmation." },
+		}
+		mutatedMessage = true
+	}
+
+	if (runtime?.isRunning()) {
+		if (approvalId) {
+			await runtime
+				.request("approval.resolve", {
+					id: approvalId,
+					approvalId,
+					operation: approvalId,
+					decision: "deny",
+					choice: "deny",
+				})
+				.catch(() => undefined)
+		}
+		const activeRunId = host.getActiveRunId()
+		await runtime
+			.request("task.cancel", activeRunId ? { run: activeRunId } : {})
+			.catch((err) => onWarn("[Controller] task.cancel failed:", err))
+	}
+
+	if (mutatedMessage) {
+		await host.broadcastState()
 	}
 }

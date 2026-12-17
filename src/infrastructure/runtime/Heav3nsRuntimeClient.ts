@@ -95,6 +95,7 @@ interface Heav3nsRuntimeClientOptions {
 	workspacePath: string
 	extraArgs?: string[]
 	readyTimeoutMs?: number
+	preferredShell?: string
 }
 
 interface PendingRequest {
@@ -127,6 +128,7 @@ export class Heav3nsRuntimeClient implements IHeav3nsRuntimeClient {
 	private readonly workspacePath: string
 	private readonly extraArgs: string[]
 	private readonly readyTimeoutMs: number
+	private readonly preferredShell?: string
 
 	private proc: ChildProcessWithoutNullStreams | null = null
 	private startPromise: Promise<RuntimeHelloResponse> | null = null
@@ -158,6 +160,7 @@ export class Heav3nsRuntimeClient implements IHeav3nsRuntimeClient {
 		this.workspacePath = options.workspacePath
 		this.extraArgs = options.extraArgs ?? []
 		this.readyTimeoutMs = options.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS
+		this.preferredShell = options.preferredShell
 		this.info = {
 			binaryPath: this.binaryPath,
 			workspacePath: this.workspacePath,
@@ -252,7 +255,7 @@ export class Heav3nsRuntimeClient implements IHeav3nsRuntimeClient {
 			cwd: this.workspacePath,
 			stdio: ["pipe", "pipe", "pipe"],
 			windowsHide: true,
-			env: buildRuntimeSpawnEnv(process.env, { homeDir: os.homedir() }),
+			env: buildRuntimeSpawnEnv(process.env, { homeDir: os.homedir(), preferredShell: this.preferredShell }),
 		})
 		this.proc = child
 		child.stdin.on("error", (err) => {

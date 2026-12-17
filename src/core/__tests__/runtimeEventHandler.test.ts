@@ -1,7 +1,9 @@
 /** [LAYER: CORE] */
 import { describe, expect, it, vi } from "vitest"
 import { processRuntimeEvent } from "@core/controller/runtimeEventHandler"
+import { cancelActiveTaskLifecycle, type TaskLifecycleHost } from "@core/controller/taskLifecycle"
 import { ExecutionTelemetryTracker } from "@core/runtime/executionTelemetryTracker"
+import type { IHeav3nsRuntimeClient } from "@domain/runtime-types"
 import type { DietCodeMessage } from "@domain/messages-dietcode"
 import type { IStorageContext } from "@domain/interfaces/index"
 import { parseFilePathWithLine } from "@plumbing/pathLine"
@@ -155,6 +157,45 @@ describe("processRuntimeEvent partial activity batching", () => {
 
 		expect(ctx.setPendingApprovalId).toHaveBeenCalledWith(undefined)
 		expect(messages.at(-1)?.commandExecution?.status).toBe("running")
+	})
+
+	it("resolves pending approval with deny and transitions active command row on cancelActiveTaskLifecycle", async () => {
+		const calls: Array<{ method: string; params: unknown }> = []
+		const messages: DietCodeMessage[] = [
+			{
+				ts: 500,
+				type: "ask",
+				ask: "command",
+				text: "node scripts/run.mjs",
+				commandExecution: { status: "not_started", detail: "Requires approval" },
+			},
+		]
+		let pendingApproval: string | undefined = "apr_cancel_1"
+		const broadcastState = vi.fn().mockResolvedValue(undefined)
+		const host = {
+			getMessages: () => messages,
+			getPendingApprovalId: () => pendingApproval,
+			setPendingApprovalId: (id: string | undefined) => {
+				pendingApproval = id
+			},
+			getActiveRunId: () => "run-cancel-1",
+			broadcastState,
+		} as unknown as TaskLifecycleHost
+		const runtime = {
+			isRunning: () => true,
+			request: vi.fn().mockImplementation(async (method: string, params: unknown) => {
+				calls.push({ method, params })
+				return {}
+			}),
+		} as unknown as IHeav3nsRuntimeClient
+
+		await cancelActiveTaskLifecycle(host, runtime, vi.fn())
+
+		expect(pendingApproval).toBeUndefined()
+		expect(calls.map((c) => c.method)).toEqual(["approval.resolve", "task.cancel"])
+		expect(calls[0]?.params).toMatchObject({ id: "apr_cancel_1", approvalId: "apr_cancel_1", decision: "deny", choice: "deny" })
+		expect(messages[0]?.commandExecution?.status).toBe("cancelled")
+		expect(broadcastState).toHaveBeenCalledTimes(1)
 	})
 })
 

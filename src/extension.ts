@@ -29,7 +29,10 @@ const POSTURE_LABELS: Record<ExecutionPostureSlug, string> = {
 	full_access: "Full Access",
 }
 
-function createRuntimeClient(context: vscode.ExtensionContext): {
+function createRuntimeClient(
+	context: vscode.ExtensionContext,
+	preferredShell?: string,
+): {
 	runtime: Heav3nsRuntimeClient | null
 	autoStartRuntime: boolean
 	workspacePath: string
@@ -52,6 +55,7 @@ function createRuntimeClient(context: vscode.ExtensionContext): {
 				binaryPath,
 				workspacePath,
 				extraArgs,
+				preferredShell,
 			})
 		: null
 
@@ -71,8 +75,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	)
 
 	try {
-		const { runtime, autoStartRuntime, workspacePath } = createRuntimeClient(context)
-		const storage = createStorageContext({ workspacePath })
+		const initialWorkspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd()
+		const storage = createStorageContext({ workspacePath: initialWorkspacePath })
+		const preferredShell = storage.globalState.get<string>("defaultTerminalProfile")
+		const { runtime, autoStartRuntime, workspacePath } = createRuntimeClient(context, preferredShell)
 
 		if (!runtime) {
 			outputChannel.appendLine(

@@ -25,6 +25,7 @@ import { useExtensionState } from "@/context/ExtensionStateContext"
 import { APPROVAL, pickRecoveryLine, pickStuckLine } from "@/copy/lumiVoice"
 import { cn } from "@/lib/utils"
 import { safeJsonParse } from "@/utils/safeJson"
+import { formatCommandRowTitle } from "@/utils/terminalOutput"
 import CodeAccordian from "../common/CodeAccordian"
 import { AuditAdvisoryRow } from "./AuditAdvisoryRow"
 import { AuditGateBlockRow } from "./AuditGateBlockRow"
@@ -273,13 +274,13 @@ export const ChatRowContent = memo(
 					return [
 						<Icon className="text-foreground size-2" key="command-icon" name="TerminalIcon" />,
 						<span className="font-medium text-foreground text-sm" key="command-title">
-							{message.type === "ask"
-								? APPROVAL.command
-								: isCommandExecuting
-									? "Trying that in the terminal…"
-									: isCommandCompleted
-										? "I tried that in the terminal."
-										: "Running a command…"}
+							{formatCommandRowTitle(
+								message.type,
+								APPROVAL.command,
+								message.commandExecution?.status,
+								isCommandExecuting,
+								isCommandCompleted,
+							)}
 						</span>,
 					]
 				case "use_mcp_server": {
@@ -317,15 +318,7 @@ export const ChatRowContent = memo(
 				default:
 					return [null, null]
 			}
-		}, [
-			type,
-			isMcpServerResponding,
-			message.text,
-			message.type,
-			isCommandExecuting,
-			isCommandCompleted,
-			message.ts,
-		])
+		}, [type, isMcpServerResponding, message.text, message.type, message.commandExecution?.status, isCommandExecuting, isCommandCompleted, message.ts])
 
 		const tool = useMemo(() => {
 			if (message.ask === "tool" || message.say === "tool") {

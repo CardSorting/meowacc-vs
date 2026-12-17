@@ -48,3 +48,19 @@ export function sanitizeTerminalOutput(raw: string): string {
 
 	return text
 }
+
+export function formatCommandRowTitle(
+	messageType: "ask" | "say",
+	approvalPrompt: string,
+	execStatus: string | undefined,
+	isExecuting: boolean,
+	isCompleted: boolean,
+): string {
+	if (messageType === "ask") return approvalPrompt
+	if (execStatus === "stopping") return "Stopping command…"
+	if (isExecuting) return "Running in the terminal…"
+	if (execStatus === "failed") return "That command failed."
+	if (execStatus === "cancelled") return "Command stopped."
+	if (execStatus === "not_started") return "Command was not run."
+	return isCompleted ? "I ran that in the terminal." : "Running a command…"
+}

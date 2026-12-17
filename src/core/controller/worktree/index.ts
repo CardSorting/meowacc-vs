@@ -6,7 +6,7 @@ import * as os from "node:os"
 import * as path from "node:path"
 import { promisify } from "node:util"
 import type { IController } from "@core/controller/types"
-import { buildGitExecOptions } from "@plumbing/shell"
+import { arePathsEqualCrossPlatform, buildGitExecOptions } from "@plumbing/shell"
 import type { EmptyRequest } from "@shared/proto/dietcode/common"
 import {
 	type CreateWorktreeIncludeRequest,
@@ -61,7 +61,7 @@ function parsePorcelainWorktrees(stdout: string, currentRoot: string): Worktree[
 			path: wtPath,
 			branch,
 			commitHash,
-			isCurrent: path.resolve(wtPath) === path.resolve(currentRoot),
+			isCurrent: arePathsEqualCrossPlatform(path.resolve(wtPath), path.resolve(currentRoot)),
 			isBare,
 			isDetached,
 			isLocked,
@@ -104,7 +104,7 @@ export async function listWorktrees(_controller: IController, _request: EmptyReq
 			isGitRepo: true,
 			error: "",
 			isMultiRoot: false,
-			isSubfolder: path.resolve(gitRoot) !== path.resolve(root),
+			isSubfolder: !arePathsEqualCrossPlatform(path.resolve(gitRoot), path.resolve(root)),
 			gitRootPath: gitRoot,
 		})
 	} catch (error) {

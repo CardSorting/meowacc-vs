@@ -101,10 +101,37 @@ export function isWindowsExecutableName(
 	return exts.some((ext) => lower.endsWith(ext))
 }
 
+const INSPECTOR_NODE_OPTION_REGEX = /(?:^|\s)--inspect(?:-(?:brk|port|wait))?(?:=\S+)?(?=\s|$)/g
+
+function sanitizeNodeOptions(raw?: string): string | undefined {
+	if (!raw) return undefined
+	const cleaned = raw.replace(INSPECTOR_NODE_OPTION_REGEX, " ").replace(/\s+/g, " ").trim()
+	return cleaned.length > 0 ? cleaned : undefined
+}
+
+/**
+ * Compares two filesystem paths with platform-appropriate slash normalization and case sensitivity
+ * (case-insensitive on Windows and macOS; case-sensitive on Linux).
+ */
+export function arePathsEqualCrossPlatform(
+	a: string,
+	b: string,
+	platform: SupportedPlatform = process.platform,
+): boolean {
+	const normalize = (raw: string): string => {
+		const unified = raw.trim().replace(/\\/g, "/").replace(/\/+$/, "")
+		const lowered = platform === "win32" || platform === "darwin" ? unified.toLowerCase() : unified
+		return lowered || "/"
+	}
+	return normalize(a) === normalize(b)
+}
+
 /**
  * Builds a hardened cross-platform environment for spawned runtime/tool child processes:
  * - Preserves user PATH precedence while appending common macOS/Linux non-login GUI tool paths if missing.
  * - Avoids duplicate `PATH`/`Path` keys on Windows.
+ * - Strips VS Code Extension Host Electron/debugger variables (`ELECTRON_RUN_AS_NODE`, `VSCODE_INSPECTOR_OPTIONS`,
+ *   `NODE_OPTIONS` `--inspect*` flags) so child `node`/Electron commands never crash or stall on debugger attach.
  * - Sets non-interactive pager & git prompt guards (`PAGER=cat`, `GIT_PAGER=cat`, `GIT_TERMINAL_PROMPT=0`)
  *   so automated commands never hang waiting for interactive TTY input.
  */
@@ -118,6 +145,15 @@ export function buildRuntimeSpawnEnv(
 ): Record<string, string | undefined> {
 	const platform = options?.platform ?? process.platform
 	const env: Record<string, string | undefined> = { ...baseEnv }
+	delete env.ELECTRON_RUN_AS_NODE
+	delete env.VSCODE_INSPECTOR_OPTIONS
+	const sanitizedNodeOpts = sanitizeNodeOptions(env.NODE_OPTIONS)
+	if (sanitizedNodeOpts) {
+		env.NODE_OPTIONS = sanitizedNodeOpts
+	} else {
+		delete env.NODE_OPTIONS
+	}
+
 	const pathKey = getPathEnvKey(env, platform)
 	const entries = parsePathEntries(env, platform)
 	const seen = new Set(entries.map((entry) => (platform === "win32" ? entry.toLowerCase() : entry)))

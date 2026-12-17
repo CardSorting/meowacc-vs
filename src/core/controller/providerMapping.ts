@@ -260,6 +260,21 @@ export function resolveExecutionPosture(
 	return "accept_edits"
 }
 
+export function resolveInitialPostureFromState(
+	getGlobal: <T>(key: string) => T | undefined,
+): ExecutionPostureSlug {
+	const savedPosture = getGlobal<string>("executionPosture")
+	const mode = getGlobal<string>("mode") === "plan" ? "plan" : "act"
+	const yolo = Boolean(getGlobal<boolean>("yoloModeToggled"))
+	const autoApprove = getGlobal<{ actions?: { editFiles?: boolean; executeAllCommands?: boolean } }>("autoApprovalSettings")
+	return resolveExecutionPosture(
+		mode,
+		yolo || Boolean(autoApprove?.actions?.executeAllCommands),
+		Boolean(autoApprove?.actions?.editFiles),
+		savedPosture,
+	)
+}
+
 export const DEFAULT_FALLBACK_MODELS: Record<string, OpenRouterModelInfo> = {
 	"anthropic/claude-sonnet-4": {
 		name: "Claude Sonnet 4",

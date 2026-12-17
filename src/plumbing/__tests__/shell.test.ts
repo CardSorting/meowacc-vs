@@ -1,6 +1,7 @@
 // [LAYER: PLUMBING]
 import { describe, expect, it } from "vitest"
 import {
+	arePathsEqualCrossPlatform,
 	buildGitExecOptions,
 	buildRuntimeSpawnEnv,
 	getPathEnvKey,
@@ -52,6 +53,27 @@ describe("cross-platform shell plumbing (macOS, Linux, Windows)", () => {
 		expect(gitOpts.windowsHide).toBe(true)
 		expect(gitOpts.timeout).toBe(15_000)
 		expect(gitOpts.maxBuffer).toBe(4 * 1024 * 1024)
+
+		// Strips VS Code Extension Host Electron/debugger env vars while preserving benign NODE_OPTIONS
+		const sanitizedEnv = buildRuntimeSpawnEnv(
+			{
+				PATH: "/usr/bin",
+				ELECTRON_RUN_AS_NODE: "1",
+				VSCODE_INSPECTOR_OPTIONS: '{"port":9229}',
+				NODE_OPTIONS: "--inspect-brk=9229 --max-old-space-size=4096 --inspect",
+			},
+			{ platform: "darwin" },
+		)
+		expect(sanitizedEnv.ELECTRON_RUN_AS_NODE).toBeUndefined()
+		expect(sanitizedEnv.VSCODE_INSPECTOR_OPTIONS).toBeUndefined()
+		expect(sanitizedEnv.NODE_OPTIONS).toBe("--max-old-space-size=4096")
+	})
+
+	it("compares filesystem paths with platform-accurate slash and case semantics", () => {
+		expect(arePathsEqualCrossPlatform("C:/Users/Dev/Repo/", "c:\\users\\dev\\repo", "win32")).toBe(true)
+		expect(arePathsEqualCrossPlatform("/Users/Dev/Repo/", "/users/dev/repo", "darwin")).toBe(true)
+		expect(arePathsEqualCrossPlatform("/home/dev/Repo", "/home/dev/repo", "linux")).toBe(false)
+		expect(arePathsEqualCrossPlatform("/home/dev/Repo/", "/home/dev/Repo", "linux")).toBe(true)
 	})
 
 	it("discovers platform-specific terminal shell candidates for win32, darwin, and linux", () => {

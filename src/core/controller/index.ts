@@ -33,6 +33,7 @@ import {
 	DEFAULT_FALLBACK_MODELS,
 	mapRuntimeCatalogToOpenRouterModels,
 	resolveExecutionPosture,
+	resolveInitialPostureFromState,
 } from "./providerMapping"
 import { processRuntimeEvent } from "./runtimeEventHandler"
 import {
@@ -42,7 +43,7 @@ import {
 	syncApiConfiguration,
 } from "./runtimeSync"
 import { deleteTasksFromStorage, persistTaskHistoryItemInStorage, saveTaskMessagesInStorage, selectTaskFromStorage, toggleTaskFavoriteInStorage } from "./taskHistory"
-import { handleAskResponseLifecycle, startTaskLifecycle, type TaskLifecycleHost } from "./taskLifecycle"
+import { cancelActiveTaskLifecycle, handleAskResponseLifecycle, startTaskLifecycle, type TaskLifecycleHost } from "./taskLifecycle"
 import { buildExtensionStateData, toProtoDietCodeMessage } from "./stateBuilder"
 import type { IController } from "./types"
 
@@ -134,16 +135,7 @@ export class Controller implements IController {
 		this.requestRegistry = options.requestRegistry ?? new RpcRequestRegistry()
 		this._runtime = options.runtime ?? null
 
-		const savedPosture = this.storage.globalState.get<string>("executionPosture")
-		if (
-			savedPosture === "ask" ||
-			savedPosture === "accept_edits" ||
-			savedPosture === "plan" ||
-			savedPosture === "auto_review" ||
-			savedPosture === "full_access"
-		) {
-			this.activePosture = savedPosture
-		}
+		this.activePosture = resolveInitialPostureFromState((k) => this.storage.globalState.get(k))
 
 		const info = this._runtime?.getInfo()
 		if (info?.workspacePath) {
@@ -546,6 +538,7 @@ export class Controller implements IController {
 			setActiveRunId: (id) => {
 				this.activeRunId = id
 			},
+			getActiveRunId: () => this.activeRunId,
 			setActiveApiReq: (ts, text) => {
 				this.activeApiReqTs = ts
 				this.activeApiReqText = text
@@ -579,12 +572,7 @@ export class Controller implements IController {
 	public async cancelActiveTask(): Promise<void> {
 		this.telemetryTracker.setCancelRequested(true)
 		await this.emitTelemetryUpdated()
-		if (this.runtime?.isRunning()) {
-			await this.runtime
-				.request("task.cancel", this.activeRunId ? { run: this.activeRunId } : {})
-				.catch((err) => getDomainLogger().warn("[Controller] task.cancel failed:", err))
-		}
-		this.pendingApprovalId = undefined
+		await cancelActiveTaskLifecycle(this.taskLifecycleHost(), this.runtime, (m, e) => getDomainLogger().warn(m, e))
 	}
 
 	public async clearActiveTask(): Promise<void> {
