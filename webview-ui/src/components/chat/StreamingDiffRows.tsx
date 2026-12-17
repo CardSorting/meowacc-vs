@@ -11,6 +11,29 @@ export interface FileDiffPillStat {
 	removed: number
 }
 
+export interface TouchedSymbolItem {
+	label: string
+	hunkIndex: number
+	added: number
+	removed: number
+}
+
+export function extractConciseSymbolName(rawSymbol?: string): string | null {
+	if (!rawSymbol) return null
+	const trimmed = rawSymbol.trim()
+	if (!trimmed) return null
+	const fnMatch = /(?:function|fn|def|func|class|interface|type|struct|enum|trait|impl)\s+([\w$.]+)/.exec(trimmed)
+	if (fnMatch?.[1]) {
+		return fnMatch[1]
+	}
+	const constMatch = /(?:const|let|var)\s+([\w$]+)\s*=/.exec(trimmed)
+	if (constMatch?.[1]) {
+		return constMatch[1]
+	}
+	const clean = trimmed.replace(/\s*\{.*$/, "").trim()
+	return clean.length > 32 ? `${clean.slice(0, 32)}…` : clean || null
+}
+
 function formatHunkRange(line: ParsedUnifiedDiffLine): { rangeLabel: string; symbol?: string } {
 	const info = line.hunkInfo
 	if (!info) {
@@ -49,8 +72,8 @@ const HighlightedDiffText = memo<{ line: ParsedUnifiedDiffLine; isWriteHead: boo
 
 	const highlightClass =
 		line.kind === "del"
-			? "bg-red-500/25 text-red-950 dark:text-red-100 font-semibold rounded-[2px] px-[1px]"
-			: "bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 font-semibold rounded-[2px] px-[1px]"
+			? "bg-red-500/25 text-red-950 dark:text-red-100 line-through decoration-red-500/75 font-semibold rounded-[2px] px-[2px]"
+			: "bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 ring-1 ring-inset ring-emerald-500/40 font-semibold rounded-[2px] px-[2px]"
 
 	const segments: React.ReactNode[] = []
 	let cursor = 0
@@ -133,6 +156,41 @@ export const MultiFileJumpBar = memo<{
 
 MultiFileJumpBar.displayName = "MultiFileJumpBar"
 
+export const TouchedSymbolsBar = memo<{
+	symbols: TouchedSymbolItem[]
+	onJumpHunkIndex: (hunkIndex: number) => void
+}>(({ symbols, onJumpHunkIndex }) => {
+	if (symbols.length === 0) return null
+	return (
+		<div
+			className="lumi-scroll-chips flex items-center gap-1.5 px-2.5 py-1 border-b border-border/15 bg-background/25 overflow-x-auto text-[10px]"
+			data-testid="streaming-diff-symbols-bar">
+			<span className="text-[9px] font-medium uppercase tracking-wider text-muted-foreground/75 shrink-0">
+				Changed
+			</span>
+			{symbols.map((sym) => (
+				<button
+					className="inline-flex items-center gap-1 rounded-full border border-border/35 bg-background/55 hover:border-lumi/45 dark:hover:border-lumi-cyan/45 hover:bg-lumi/[0.08] dark:hover:bg-lumi-cyan/[0.08] px-2 py-0.5 text-[10px] text-foreground/90 shrink-0 cursor-pointer transition-colors"
+					data-testid="streaming-diff-symbol-chip"
+					key={`${sym.hunkIndex}-${sym.label}`}
+					onClick={() => onJumpHunkIndex(sym.hunkIndex)}
+					title={`Jump to ${sym.label}`}
+					type="button">
+					<span className="font-mono font-medium">{sym.label}</span>
+					{(sym.added > 0 || sym.removed > 0) && (
+						<span className="inline-flex items-center gap-0.5 font-mono text-[9px] tabular-nums">
+							{sym.added > 0 && <span className="text-emerald-700 dark:text-emerald-400">+{sym.added}</span>}
+							{sym.removed > 0 && <span className="text-red-700 dark:text-red-400">-{sym.removed}</span>}
+						</span>
+					)}
+				</button>
+			))}
+		</div>
+	)
+})
+
+TouchedSymbolsBar.displayName = "TouchedSymbolsBar"
+
 export const StreamingDiffHunkRow = memo<{
 	line: ParsedUnifiedDiffLine
 	hunkOrder: number
@@ -213,11 +271,12 @@ export const StreamingDiffLineRow = memo<{
 	previewKind: "diff" | "code" | "draft" | "output" | "command"
 	hasLineNumbers: boolean
 	wrapLines: boolean
+	isLive: boolean
 	isWriteHead: boolean
 	displayPath: string
 	onOpenFile: (target?: string, lineNumber?: number) => void
 	onQuoteLine?: (line: ParsedUnifiedDiffLine) => void
-}>(({ line, index, previewKind, hasLineNumbers, wrapLines, isWriteHead, displayPath, onOpenFile, onQuoteLine }) => {
+}>(({ line, index, previewKind, hasLineNumbers, wrapLines, isLive, isWriteHead, displayPath, onOpenFile, onQuoteLine }) => {
 	const lineNumDisplay = line.kind === "del" ? line.oldLine : (line.newLine ?? line.oldLine)
 	const targetPath = line.filePath || displayPath
 	const canQuote = Boolean(onQuoteLine && (line.kind === "add" || line.kind === "del" || line.kind === "context"))
@@ -230,6 +289,9 @@ export const StreamingDiffLineRow = memo<{
 				line.kind === "add" && "bg-emerald-500/[0.11] text-emerald-900 dark:text-emerald-200",
 				line.kind === "del" && "bg-red-500/[0.11] text-red-900 dark:text-red-200",
 				line.kind === "context" && "text-foreground/80",
+				isLive && line.kind === "add" && "lumi-diff-line-live-add",
+				isLive && line.kind === "del" && "lumi-diff-line-live-del",
+				isLive && line.kind === "context" && "lumi-diff-line-live-ctx",
 				isWriteHead && "bg-lumi-cyan/[0.14]",
 			)}>
 			{hasLineNumbers &&

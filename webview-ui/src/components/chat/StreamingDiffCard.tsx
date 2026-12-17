@@ -26,10 +26,13 @@ import {
 } from "@/utils/streamingDiff"
 import {
 	ChangeProportionBar,
+	extractConciseSymbolName,
 	type FileDiffPillStat,
 	MultiFileJumpBar,
 	StreamingDiffHunkRow,
 	StreamingDiffLineRow,
+	type TouchedSymbolItem,
+	TouchedSymbolsBar,
 } from "./StreamingDiffRows"
 
 interface StreamingDiffCardProps {
@@ -75,8 +78,24 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		const [followingOutput, setFollowingOutput] = useState(true)
 		const [activeHunkIdx, setActiveHunkIdx] = useState(0)
 		const [collapsedHunks, setCollapsedHunks] = useState<Record<number, boolean>>({})
+		const [justSettled, setJustSettled] = useState(false)
+		const wasLiveRef = useRef(isLive)
 		const scrollRef = useRef<HTMLDivElement>(null)
 		const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+		const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+		// Highlight the live -> completed transition with a brief single-shot settle pulse
+		useEffect(() => {
+			if (wasLiveRef.current && !isLive) {
+				setJustSettled(true)
+				if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
+				settleTimerRef.current = setTimeout(() => {
+					setJustSettled(false)
+					settleTimerRef.current = null
+				}, 1800)
+			}
+			wasLiveRef.current = isLive
+		}, [isLive])
 
 		const summary = useMemo(() => parseDiffSummary(diffText), [diffText])
 		const addedCount = linesAdded ?? summary.added
@@ -114,6 +133,26 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			}
 			return Array.from(statsByFile.values())
 		}, [fullParsedLines, isMultiFile, previewKind, summary.files])
+
+		const touchedSymbols = useMemo<TouchedSymbolItem[]>(() => {
+			if (previewKind !== "diff") return []
+			const seen = new Set<string>()
+			const out: TouchedSymbolItem[] = []
+			for (const line of fullParsedLines) {
+				if (line.kind !== "hunk" || !line.hunkInfo?.symbol) continue
+				const label = extractConciseSymbolName(line.hunkInfo.symbol)
+				if (!label || seen.has(`${label}:${line.hunkInfo.hunkIndex}`)) continue
+				seen.add(`${label}:${line.hunkInfo.hunkIndex}`)
+				out.push({
+					label,
+					hunkIndex: line.hunkInfo.hunkIndex,
+					added: line.hunkInfo.added,
+					removed: line.hunkInfo.removed,
+				})
+				if (out.length >= 6) break
+			}
+			return out
+		}, [fullParsedLines, previewKind])
 
 		const compressedFull = useMemo(
 			() =>
@@ -212,6 +251,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		useEffect(() => {
 			return () => {
 				if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+				if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
 			}
 		}, [])
 
@@ -261,30 +301,35 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			setCollapsedHunks((prev) => ({ ...prev, [hunkOrder]: !prev[hunkOrder] }))
 		}, [])
 
-		const handleJumpHunk = useCallback(
-			(delta: -1 | 1) => {
-				if (totalHunkCount < 2) return
+		const handleJumpToHunkIndex = useCallback(
+			(targetIdx: number) => {
 				if (!expanded) {
 					setExpanded(true)
 				}
-				setActiveHunkIdx((prev) => {
-					const next = (prev + delta + totalHunkCount) % totalHunkCount
-					setCollapsedHunks((folded) => (folded[next] ? { ...folded, [next]: false } : folded))
-					requestAnimationFrame(() => {
-						const container = scrollRef.current
-						const targetEl = container?.querySelector(`[data-hunk-idx="${next}"]`) as HTMLElement | null
-						if (targetEl && typeof targetEl.scrollIntoView === "function") {
-							targetEl.scrollIntoView({ block: "nearest", behavior: "smooth" })
-						}
-					})
-					return next
+				setActiveHunkIdx(targetIdx)
+				setCollapsedHunks((folded) => (folded[targetIdx] ? { ...folded, [targetIdx]: false } : folded))
+				requestAnimationFrame(() => {
+					const container = scrollRef.current
+					const targetEl = container?.querySelector(`[data-hunk-idx="${targetIdx}"]`) as HTMLElement | null
+					if (targetEl && typeof targetEl.scrollIntoView === "function") {
+						targetEl.scrollIntoView({ block: "nearest", behavior: "smooth" })
+					}
 				})
 				if (isLive) {
 					setFollowingOutput(false)
 					onInspect?.()
 				}
 			},
-			[expanded, isLive, onInspect, totalHunkCount],
+			[expanded, isLive, onInspect],
+		)
+
+		const handleJumpHunk = useCallback(
+			(delta: -1 | 1) => {
+				if (totalHunkCount < 2) return
+				const next = (activeHunkIdx + delta + totalHunkCount) % totalHunkCount
+				handleJumpToHunkIndex(next)
+			},
+			[activeHunkIdx, handleJumpToHunkIndex, totalHunkCount],
 		)
 
 		const handleJumpToFile = useCallback(
@@ -414,8 +459,13 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			<div
 				className={cn(
 					"rounded-md border overflow-hidden bg-code/95 text-xs transition-colors duration-200",
-					isLive ? "border-lumi-cyan/50 shadow-[0_0_0_1px_rgba(107,181,201,0.12)]" : "border-editor-group-border",
+					isLive
+						? "border-lumi-cyan/50 shadow-[0_0_0_1px_rgba(107,181,201,0.12)]"
+						: justSettled
+							? "border-emerald-500/45 lumi-card-settle"
+							: "border-editor-group-border",
 				)}
+				data-settled={justSettled ? "true" : undefined}
 				data-testid="streaming-diff-card">
 				<div
 					className={cn(
@@ -438,6 +488,14 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 							data-testid="streaming-diff-badge">
 							{statusBadge}
 						</span>
+						{justSettled && !isLive && (
+							<span
+								className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0 text-[9px] font-medium text-emerald-700 dark:text-emerald-300 shrink-0 lumi-phase-enter"
+								data-testid="streaming-diff-applied-badge">
+								<Check aria-hidden className="size-2.5" />
+								<span>Applied</span>
+							</span>
+						)}
 						{displayPath && (
 							<button
 								className="truncate bg-transparent border-0 p-0 text-[11px] font-medium text-foreground/90 hover:underline cursor-pointer"
@@ -575,6 +633,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 				</div>
 
 				<MultiFileJumpBar files={filePillStats} onJumpFile={handleJumpToFile} />
+				<TouchedSymbolsBar onJumpHunkIndex={handleJumpToHunkIndex} symbols={touchedSymbols} />
 
 				{isLive &&
 					(hasMoreToReveal && totalRevealChars > 0 ? (
@@ -662,6 +721,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 								displayPath={displayPath}
 								hasLineNumbers={hasLineNumbers}
 								index={index}
+								isLive={isLive}
 								isWriteHead={isWriteHead}
 								key={`${index}-${line.kind}`}
 								line={line}

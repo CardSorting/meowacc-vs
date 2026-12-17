@@ -71,7 +71,10 @@ describe("StreamingDiffCard", () => {
 		expect(screen.getByTestId("streaming-diff-hunk-stats")).toHaveTextContent("-1")
 		expect(screen.getAllByTestId("streaming-diff-linenum").length).toBeGreaterThan(0)
 		expect(screen.getByTestId("intraline-del")).toHaveTextContent("legacy")
+		expect(screen.getByTestId("intraline-del")).toHaveClass("line-through")
 		expect(screen.getByTestId("intraline-add")).toHaveTextContent("deterministic")
+		expect(screen.getByTestId("intraline-add")).toHaveClass("ring-1")
+		expect(screen.getByTestId("streaming-diff-symbol-chip")).toHaveTextContent("sync")
 		expect(screen.getByTestId("streaming-caret")).toBeInTheDocument()
 
 		// Toggle from Brief (8 changed lines) to Full
@@ -212,6 +215,8 @@ describe("StreamingDiffCard", () => {
 			/>,
 		)
 		expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("BRIEF DIFF")
+		expect(screen.getByTestId("streaming-diff-applied-badge")).toHaveTextContent("Applied")
+		expect(screen.getByTestId("streaming-diff-card")).toHaveAttribute("data-settled", "true")
 		expect(screen.queryByTestId("streaming-diff-live-dot")).not.toBeInTheDocument()
 	})
 })

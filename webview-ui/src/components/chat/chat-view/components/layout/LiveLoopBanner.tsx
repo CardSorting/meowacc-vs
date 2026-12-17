@@ -1,14 +1,22 @@
 /** [LAYER: UI] */
 import { canSendSteeringMessage } from "@shared/agentActivity"
 import type { DietCodeAsk, DietCodeMessage, DietCodeSayTool } from "@shared/ExtensionMessage"
-import { Brain, Check, CornerDownLeft, MessageSquare, OctagonX, Pencil, PenLine, Search, Terminal } from "lucide-react"
-import { memo, useEffect, useState } from "react"
+import { StringRequest } from "@shared/proto/dietcode/common"
+import { Brain, Check, CornerDownLeft, FileDiff, MessageSquare, OctagonX, Pencil, PenLine, Search, Terminal } from "lucide-react"
+import { memo, useCallback, useEffect, useState } from "react"
 import { cleanPathPrefix } from "@/components/common/CodeAccordian"
 import { cn } from "@/lib/utils"
+import { FileServiceClient } from "@/services/grpc-client"
 import { safeJsonParse } from "@/utils/safeJson"
 import { parseDiffSummary } from "@/utils/streamingDiff"
 
 type LiveLoopPhase = "idle" | "thinking" | "reading" | "editing" | "running" | "responding" | "awaiting_user"
+
+interface ChangedFileEntry {
+	path: string
+	added: number
+	removed: number
+}
 
 interface TurnMomentumTrail {
 	filesRead: number
@@ -16,6 +24,7 @@ interface TurnMomentumTrail {
 	commandsRun: number
 	totalAdded: number
 	totalRemoved: number
+	changedFiles: ChangedFileEntry[]
 }
 
 interface LiveLoopState {
@@ -71,7 +80,7 @@ function computeTurnMomentumTrail(messages: DietCodeMessage[]): TurnMomentumTrai
 	}
 
 	const readPaths = new Set<string>()
-	const editPaths = new Set<string>()
+	const editMap = new Map<string, ChangedFileEntry>()
 	let commandsRun = 0
 	let totalAdded = 0
 	let totalRemoved = 0
@@ -92,10 +101,23 @@ function computeTurnMomentumTrail(messages: DietCodeMessage[]): TurnMomentumTrai
 		>(msg.text, {})
 		const pathKey = tool.path ? cleanPathPrefix(tool.path) : `tool-${i}`
 		if (tool.tool === "editedExistingFile" || tool.tool === "newFileCreated" || tool.tool === "fileDeleted") {
-			editPaths.add(pathKey)
 			const summary = tool.diff ? parseDiffSummary(tool.diff) : undefined
-			totalAdded += tool.linesAdded ?? summary?.added ?? 0
-			totalRemoved += tool.linesRemoved ?? summary?.removed ?? 0
+			const added = tool.linesAdded ?? summary?.added ?? 0
+			const removed = tool.linesRemoved ?? summary?.removed ?? 0
+			totalAdded += added
+			totalRemoved += removed
+			const resolvedPath = tool.path ? cleanPathPrefix(tool.path) : summary?.files[0]
+			if (resolvedPath) {
+				const existing = editMap.get(resolvedPath)
+				if (existing) {
+					existing.added += added
+					existing.removed += removed
+				} else {
+					editMap.set(resolvedPath, { path: resolvedPath, added, removed })
+				}
+			} else {
+				editMap.set(pathKey, { path: pathKey, added, removed })
+			}
 		} else if (
 			tool.tool === "readFile" ||
 			tool.tool === "searchFiles" ||
@@ -108,11 +130,12 @@ function computeTurnMomentumTrail(messages: DietCodeMessage[]): TurnMomentumTrai
 	}
 
 	const filesRead = readPaths.size
-	const filesEdited = editPaths.size
+	const filesEdited = editMap.size
 	if (filesRead === 0 && filesEdited === 0 && commandsRun === 0) {
 		return undefined
 	}
-	return { filesRead, filesEdited, commandsRun, totalAdded, totalRemoved }
+	const changedFiles = Array.from(editMap.values()).filter((entry) => !entry.path.startsWith("tool-"))
+	return { filesRead, filesEdited, commandsRun, totalAdded, totalRemoved, changedFiles }
 }
 
 /**
@@ -298,6 +321,10 @@ const PHASE_ICONS = {
 export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNote }: LiveLoopBannerProps) => {
 	const [elapsedMs, setElapsedMs] = useState(0)
 
+	const handleOpenChangedFile = useCallback((filePath: string) => {
+		FileServiceClient.openFileRelativePath(StringRequest.create({ value: filePath })).catch(() => undefined)
+	}, [])
+
 	useEffect(() => {
 		if (!state.isActive || state.phase === "awaiting_user" || !state.startedAt) {
 			setElapsedMs(0)
@@ -317,11 +344,10 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 	const isAwaiting = state.phase === "awaiting_user"
 	const trailSummary = formatTurnTrail(state.trail)
 	const PhaseIcon = PHASE_ICONS[state.phase]
-	const dotClass = isAwaiting
-		? "bg-amber-400"
-		: state.phase === "editing"
-			? "bg-emerald-400 animate-pulse motion-reduce:animate-none"
-			: "bg-lumi-cyan animate-pulse motion-reduce:animate-none"
+	const cadenceBarClass = state.phase === "editing" ? "bg-emerald-500 dark:bg-emerald-400" : "bg-lumi dark:bg-lumi-cyan"
+	const changedFiles = state.trail?.changedFiles ?? []
+	const visibleChangedFiles = changedFiles.slice(0, 3)
+	const extraChangedCount = Math.max(0, changedFiles.length - visibleChangedFiles.length)
 
 	return (
 		<div
@@ -337,10 +363,18 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 			) : (
 				<div aria-hidden className="lumi-stream-bar" data-testid="live-loop-stream-bar" />
 			)}
-			<div className="flex flex-col gap-0.5 px-3 py-1.5">
+			<div className="flex flex-col gap-1 px-3 py-1.5">
 			<div className="flex items-center justify-between gap-2 min-w-0">
-				<div className="flex items-center gap-1.5 min-w-0 flex-1">
-					<span aria-hidden className={cn("inline-block size-1.5 rounded-full shrink-0", dotClass)} />
+				<div className="flex items-center gap-1.5 min-w-0 flex-1 lumi-phase-enter" key={state.phase}>
+					{isAwaiting ? (
+						<span aria-hidden className="inline-block size-1.5 rounded-full bg-amber-400 shrink-0" />
+					) : (
+						<span aria-hidden className="lumi-cadence-bars shrink-0" data-testid="live-loop-cadence">
+							<span className={cn("lumi-cadence-bar", cadenceBarClass)} />
+							<span className={cn("lumi-cadence-bar", cadenceBarClass)} />
+							<span className={cn("lumi-cadence-bar", cadenceBarClass)} />
+						</span>
+					)}
 					<PhaseIcon
 						aria-hidden
 						className={cn(
@@ -415,7 +449,7 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 			</div>
 			{trailSummary && (
 				<div
-					className="flex items-center gap-1.5 pl-3 text-[10px] text-muted-foreground/80 tabular-nums"
+					className="flex items-center flex-wrap gap-1.5 pl-3 text-[10px] text-muted-foreground/80 tabular-nums"
 					data-testid="live-loop-trail">
 					<span>This turn: {trailSummary}</span>
 					{state.trail && (state.trail.totalAdded > 0 || state.trail.totalRemoved > 0) && (
@@ -425,6 +459,38 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 							)}
 							{state.trail.totalRemoved > 0 && (
 								<span className="text-red-700 dark:text-red-400">-{state.trail.totalRemoved}</span>
+							)}
+						</span>
+					)}
+					{visibleChangedFiles.length > 0 && (
+						<span className="inline-flex items-center gap-1 flex-wrap" data-testid="live-loop-changed-files">
+							{visibleChangedFiles.map((file) => {
+								const shortName = file.path.split("/").pop() || file.path
+								return (
+									<button
+										className="inline-flex items-center gap-1 rounded border border-border/35 bg-background/50 hover:border-lumi/45 dark:hover:border-lumi-cyan/45 px-1.5 py-0 text-[9px] font-mono text-foreground/85 hover:text-foreground cursor-pointer transition-colors"
+										data-testid="live-loop-changed-file-chip"
+										key={file.path}
+										onClick={() => handleOpenChangedFile(file.path)}
+										title={`Open changed file ${file.path}`}
+										type="button">
+										<FileDiff aria-hidden className="size-2.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+										<span>{shortName}</span>
+										{(file.added > 0 || file.removed > 0) && (
+											<span className="inline-flex items-center gap-0.5">
+												{file.added > 0 && (
+													<span className="text-emerald-700 dark:text-emerald-400">+{file.added}</span>
+												)}
+												{file.removed > 0 && (
+													<span className="text-red-700 dark:text-red-400">-{file.removed}</span>
+												)}
+											</span>
+										)}
+									</button>
+								)
+							})}
+							{extraChangedCount > 0 && (
+								<span className="text-[9px] text-muted-foreground">+{extraChangedCount} more</span>
 							)}
 						</span>
 					)}

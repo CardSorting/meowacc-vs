@@ -190,6 +190,127 @@
 	mask-image: linear-gradient(to bottom, transparent 0px, black 18px, black 100%);
 }
 
+/* Purposeful GPU-composited motion for live stream arrivals, phase shifts, and completion settle */
+@keyframes lumiDiffLineEnter {
+	from {
+		opacity: 0.25;
+		transform: translateX(-4px);
+	}
+	to {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+
+@keyframes lumiFlashAdd {
+	0% {
+		background-color: rgba(16, 185, 129, 0.28);
+	}
+	100% {
+		background-color: rgba(16, 185, 129, 0.11);
+	}
+}
+
+@keyframes lumiFlashDel {
+	0% {
+		background-color: rgba(239, 68, 68, 0.28);
+	}
+	100% {
+		background-color: rgba(239, 68, 68, 0.11);
+	}
+}
+
+@keyframes lumiCardSettle {
+	0% {
+		box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.45), 0 0 12px rgba(16, 185, 129, 0.14);
+	}
+	100% {
+		box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+	}
+}
+
+@keyframes lumiPhaseEnter {
+	from {
+		opacity: 0;
+		transform: translateY(3px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes lumiCadenceBar {
+	0%,
+	100% {
+		transform: scaleY(0.38);
+		opacity: 0.55;
+	}
+	50% {
+		transform: scaleY(1);
+		opacity: 1;
+	}
+}
+
+.lumi-diff-line-live-add {
+	animation:
+		lumiDiffLineEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both,
+		lumiFlashAdd 620ms ease-out both;
+}
+
+.lumi-diff-line-live-del {
+	animation:
+		lumiDiffLineEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both,
+		lumiFlashDel 620ms ease-out both;
+}
+
+.lumi-diff-line-live-ctx {
+	animation: lumiDiffLineEnter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lumi-card-settle {
+	animation: lumiCardSettle 700ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lumi-phase-enter {
+	animation: lumiPhaseEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lumi-cadence-bars {
+	display: inline-flex;
+	align-items: center;
+	gap: 1.5px;
+	height: 10px;
+}
+
+.lumi-cadence-bar {
+	width: 1.5px;
+	height: 100%;
+	border-radius: 9999px;
+	transform-origin: center;
+	animation: lumiCadenceBar 950ms ease-in-out infinite;
+}
+
+.lumi-cadence-bar:nth-child(2) {
+	animation-delay: 160ms;
+}
+
+.lumi-cadence-bar:nth-child(3) {
+	animation-delay: 320ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lumi-diff-line-live-add,
+	.lumi-diff-line-live-del,
+	.lumi-diff-line-live-ctx,
+	.lumi-card-settle,
+	.lumi-phase-enter,
+	.lumi-cadence-bar {
+		animation: none;
+		transform: none;
+	}
+}
+
 /* Native <details> menus — no portal overlays */
 .lumi-details-menu > summary::-webkit-details-marker {
 	display: none;

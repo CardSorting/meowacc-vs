@@ -499,10 +499,11 @@ export const ChatRowContent = memo(
 										<>
 											<div aria-hidden className="lumi-stream-bar" data-testid="assistant-stream-bar" />
 											<div className="flex items-center gap-1.5 px-3 pt-2 pb-0.5 text-[10px] font-medium text-lumi dark:text-lumi-cyan select-none">
-												<span
-													aria-hidden
-													className="inline-block size-1.5 rounded-full bg-lumi dark:bg-lumi-cyan animate-pulse motion-reduce:animate-none"
-												/>
+												<span aria-hidden className="lumi-cadence-bars">
+													<span className="lumi-cadence-bar bg-lumi dark:bg-lumi-cyan" />
+													<span className="lumi-cadence-bar bg-lumi dark:bg-lumi-cyan" />
+													<span className="lumi-cadence-bar bg-lumi dark:bg-lumi-cyan" />
+												</span>
 												<span>Writing response</span>
 											</div>
 										</>

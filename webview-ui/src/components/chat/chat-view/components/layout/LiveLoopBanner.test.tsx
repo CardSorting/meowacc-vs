@@ -63,6 +63,7 @@ describe("LiveLoopBanner", () => {
 
 		expect(screen.getByTestId("live-loop-phase")).toHaveTextContent("Thinking")
 		expect(screen.getByTestId("live-loop-stream-bar")).toBeInTheDocument()
+		expect(screen.getByTestId("live-loop-cadence")).toBeInTheDocument()
 		expect(screen.getByTestId("live-loop-detail")).toHaveTextContent("Comparing hunk boundaries")
 		expect(screen.getByTestId("live-loop-steer-ack")).toHaveTextContent("Steered")
 
@@ -128,12 +129,15 @@ describe("LiveLoopBanner", () => {
 			commandsRun: 1,
 			totalAdded: 12,
 			totalRemoved: 3,
+			changedFiles: [{ path: "src/c.ts", added: 12, removed: 3 }],
 		})
 
 		render(<LiveLoopBanner onFocusSteer={vi.fn()} onStop={vi.fn()} state={state} />)
 		expect(screen.getByTestId("live-loop-trail")).toHaveTextContent("This turn: 2 read · 1 edited · 1 cmd")
 		expect(screen.getByTestId("live-loop-trail")).toHaveTextContent("+12")
 		expect(screen.getByTestId("live-loop-trail")).toHaveTextContent("-3")
+		expect(screen.getByTestId("live-loop-changed-file-chip")).toHaveTextContent("c.ts")
+		expect(screen.getByTestId("live-loop-changed-file-chip")).toHaveTextContent("+12")
 	})
 
 	it("scopes ActionButtons Escape handling to active quotes or live cancellable runs", () => {

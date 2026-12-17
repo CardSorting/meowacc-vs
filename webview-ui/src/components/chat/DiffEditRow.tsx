@@ -277,15 +277,17 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 					</div>
 				</div>
 
+				{isStreaming && <div aria-hidden className="lumi-stream-bar" />}
 				{isExpanded && (
 					<div
-						className="border-t border-code-block-background max-h-80 overflow-y-auto overflow-x-auto"
+						className="lumi-thin-scroll border-t border-code-block-background max-h-80 overflow-y-auto overflow-x-auto"
 						onScroll={handleScroll}
 						ref={scrollContainerRef}>
 						<div className="font-mono text-xs w-max min-w-full">
 							{file.lines.map((line, index) => (
 								<DiffLine
 									highlights={intraLineMap.get(index)}
+									isStreaming={isStreaming}
 									isWriteHead={isStreaming && index === file.lines.length - 1}
 									key={`${index}-${line.slice(0, 20)}`}
 									line={line}
@@ -326,8 +328,9 @@ const DiffLine = memo<{
 	lineNumber?: number
 	showLineNumberColumn?: boolean
 	highlights?: IntraLineRange[]
+	isStreaming?: boolean
 	isWriteHead?: boolean
-}>(({ line, lineNumber, showLineNumberColumn = true, highlights, isWriteHead = false }) => {
+}>(({ line, lineNumber, showLineNumberColumn = true, highlights, isStreaming = false, isWriteHead = false }) => {
 	const { kind, code } = stripDiffLinePrefix(line)
 	const isAddition = kind === "add"
 	const isDeletion = kind === "del"
@@ -337,8 +340,8 @@ const DiffLine = memo<{
 		const validRanges = (highlights ?? []).filter((r) => r.length > 0 && r.start >= 0 && r.start + r.length <= code.length)
 		if (validRanges.length === 0) return code
 		const cls = isDeletion
-			? "bg-red-500/25 text-red-950 dark:text-red-100 font-semibold rounded-[2px]"
-			: "bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 font-semibold rounded-[2px]"
+			? "bg-red-500/25 text-red-950 dark:text-red-100 line-through decoration-red-500/75 font-semibold rounded-[2px] px-[2px]"
+			: "bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 ring-1 ring-inset ring-emerald-500/40 font-semibold rounded-[2px] px-[2px]"
 		const parts: React.ReactNode[] = []
 		let cursor = 0
 		for (let i = 0; i < validRanges.length; i++) {
@@ -361,12 +364,14 @@ const DiffLine = memo<{
 				"flex text-xs font-mono",
 				isAddition && "bg-emerald-500/[0.11]",
 				isDeletion && "bg-red-500/[0.11]",
+				isStreaming && isAddition && "lumi-diff-line-live-add",
+				isStreaming && isDeletion && "lumi-diff-line-live-del",
 				isWriteHead && "bg-lumi-cyan/[0.14]",
 			)}>
 			{showLineNumberColumn && (
 				<span
 					className={cn(
-						"w-10 min-w-10 text-right pr-2 py-0.5 select-none tabular-nums border-r border-code-block-background/50",
+						"w-10 min-w-10 text-right pr-2 py-0.5 select-none tabular-nums border-r border-border/15",
 						isAddition && "text-emerald-400/60",
 						isDeletion && "text-red-400/60",
 						!isAddition && !isDeletion && "text-description/50",
