@@ -4,6 +4,7 @@ import { processRuntimeEvent } from "@core/controller/runtimeEventHandler"
 import { ExecutionTelemetryTracker } from "@core/runtime/executionTelemetryTracker"
 import type { DietCodeMessage } from "@domain/messages-dietcode"
 import type { IStorageContext } from "@domain/interfaces/index"
+import { parseFilePathWithLine } from "@plumbing/pathLine"
 
 function createMockRuntimeEventContext() {
 	const messages: DietCodeMessage[] = []
@@ -121,5 +122,14 @@ describe("processRuntimeEvent partial activity batching", () => {
 		const byTs = new Map(postedPartials.map((m) => [m.ts, m]))
 		expect(byTs.get(1001)?.text).toBe("Step 1 -> Step 2 -> Step 3")
 		expect(byTs.get(1002)?.text).toContain("+c")
+	})
+})
+
+describe("parseFilePathWithLine", () => {
+	it("splits valid positive line suffixes and ignores non-positive or missing suffixes", () => {
+		expect(parseFilePathWithLine("src/worker.ts:42")).toEqual({ filePath: "src/worker.ts", line: 42 })
+		expect(parseFilePathWithLine("C:\\repo\\src\\a.ts:12")).toEqual({ filePath: "C:\\repo\\src\\a.ts", line: 12 })
+		expect(parseFilePathWithLine("src/worker.ts:0")).toEqual({ filePath: "src/worker.ts:0" })
+		expect(parseFilePathWithLine("src/worker.ts")).toEqual({ filePath: "src/worker.ts" })
 	})
 })

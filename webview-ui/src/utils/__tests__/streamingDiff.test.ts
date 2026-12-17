@@ -45,6 +45,8 @@ describe("streamingDiff engine", () => {
 			newCount: 5,
 			symbol: "export function runTurn() {",
 			hunkIndex: 0,
+			added: 2,
+			removed: 1,
 		})
 
 		const contextLine = parsed.find((l) => l.kind === "context")

@@ -10,6 +10,14 @@ import { parseDiffSummary } from "@/utils/streamingDiff"
 
 type LiveLoopPhase = "idle" | "thinking" | "reading" | "editing" | "running" | "responding" | "awaiting_user"
 
+interface TurnMomentumTrail {
+	filesRead: number
+	filesEdited: number
+	commandsRun: number
+	totalAdded: number
+	totalRemoved: number
+}
+
 interface LiveLoopState {
 	phase: LiveLoopPhase
 	isActive: boolean
@@ -19,6 +27,7 @@ interface LiveLoopState {
 	linesAdded?: number
 	linesRemoved?: number
 	startedAt?: number
+	trail?: TurnMomentumTrail
 }
 
 const IDLE_STATE: LiveLoopState = {
@@ -51,6 +60,61 @@ function findLatestTurnStartTs(messages: DietCodeMessage[]): number | undefined 
 	return messages.at(-1)?.ts
 }
 
+function computeTurnMomentumTrail(messages: DietCodeMessage[]): TurnMomentumTrail | undefined {
+	let startIdx = 0
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const msg = messages[i]!
+		if (msg.say === "user_feedback" || msg.say === "task") {
+			startIdx = i + 1
+			break
+		}
+	}
+
+	const readPaths = new Set<string>()
+	const editPaths = new Set<string>()
+	let commandsRun = 0
+	let totalAdded = 0
+	let totalRemoved = 0
+
+	for (let i = startIdx; i < messages.length; i++) {
+		const msg = messages[i]!
+		if (msg.say === "command") {
+			commandsRun += 1
+			continue
+		}
+		if (msg.say !== "tool" && msg.ask !== "tool") continue
+		const tool = safeJsonParse<
+			Partial<DietCodeSayTool> & {
+				diff?: string
+				linesAdded?: number
+				linesRemoved?: number
+			}
+		>(msg.text, {})
+		const pathKey = tool.path ? cleanPathPrefix(tool.path) : `tool-${i}`
+		if (tool.tool === "editedExistingFile" || tool.tool === "newFileCreated" || tool.tool === "fileDeleted") {
+			editPaths.add(pathKey)
+			const summary = tool.diff ? parseDiffSummary(tool.diff) : undefined
+			totalAdded += tool.linesAdded ?? summary?.added ?? 0
+			totalRemoved += tool.linesRemoved ?? summary?.removed ?? 0
+		} else if (
+			tool.tool === "readFile" ||
+			tool.tool === "searchFiles" ||
+			tool.tool === "listFilesTopLevel" ||
+			tool.tool === "listFilesRecursive" ||
+			tool.tool === "listCodeDefinitionNames"
+		) {
+			readPaths.add(pathKey)
+		}
+	}
+
+	const filesRead = readPaths.size
+	const filesEdited = editPaths.size
+	if (filesRead === 0 && filesEdited === 0 && commandsRun === 0) {
+		return undefined
+	}
+	return { filesRead, filesEdited, commandsRun, totalAdded, totalRemoved }
+}
+
 /**
  * Deterministically derives the current human-in-the-loop stream state from chat messages.
  */
@@ -62,6 +126,7 @@ export function deriveLiveLoopState(messages: DietCodeMessage[], dietcodeAsk?: D
 	const lastMsg = messages[messages.length - 1]!
 	const canSteer = canSendSteeringMessage(messages, dietcodeAsk)
 	const startedAt = findLatestTurnStartTs(messages)
+	const trail = computeTurnMomentumTrail(messages)
 
 	if (dietcodeAsk) {
 		if (TERMINAL_ASKS.has(dietcodeAsk)) {
@@ -74,6 +139,7 @@ export function deriveLiveLoopState(messages: DietCodeMessage[], dietcodeAsk?: D
 			label: "Your turn",
 			detail: dietcodeAsk === "followup" ? "Reply or pick an option below" : "Review and approve or steer below",
 			startedAt,
+			trail,
 		}
 	}
 
@@ -93,6 +159,7 @@ export function deriveLiveLoopState(messages: DietCodeMessage[], dietcodeAsk?: D
 			label: "Thinking",
 			detail: "Planning next step",
 			startedAt,
+			trail,
 		}
 	}
 
@@ -105,6 +172,7 @@ export function deriveLiveLoopState(messages: DietCodeMessage[], dietcodeAsk?: D
 				label: "Thinking",
 				detail: extractLastLineSnippet(lastMsg.text),
 				startedAt,
+				trail,
 			}
 		}
 
@@ -116,6 +184,7 @@ export function deriveLiveLoopState(messages: DietCodeMessage[], dietcodeAsk?: D
 				label: "Writing response",
 				detail: extractLastLineSnippet(lastMsg.text),
 				startedAt,
+				trail,
 			}
 		}
 
@@ -128,6 +197,7 @@ export function deriveLiveLoopState(messages: DietCodeMessage[], dietcodeAsk?: D
 				label: "Running command",
 				detail: cmdSnippet,
 				startedAt,
+				trail,
 			}
 		}
 
@@ -153,6 +223,7 @@ export function deriveLiveLoopState(messages: DietCodeMessage[], dietcodeAsk?: D
 					...(linesAdded ? { linesAdded } : {}),
 					...(linesRemoved ? { linesRemoved } : {}),
 					startedAt,
+					trail,
 				}
 			}
 			if (
@@ -169,6 +240,7 @@ export function deriveLiveLoopState(messages: DietCodeMessage[], dietcodeAsk?: D
 					label: tool.tool === "searchFiles" ? "Searching" : "Reading",
 					detail: tool.tool === "searchFiles" && tool.regex ? `"${tool.regex}"` : cleanPath,
 					startedAt,
+					trail,
 				}
 			}
 			return {
@@ -178,11 +250,21 @@ export function deriveLiveLoopState(messages: DietCodeMessage[], dietcodeAsk?: D
 				label: "Working",
 				detail: cleanPath,
 				startedAt,
+				trail,
 			}
 		}
 	}
 
 	return IDLE_STATE
+}
+
+function formatTurnTrail(trail?: TurnMomentumTrail): string | null {
+	if (!trail) return null
+	const parts: string[] = []
+	if (trail.filesRead > 0) parts.push(`${trail.filesRead} read`)
+	if (trail.filesEdited > 0) parts.push(`${trail.filesEdited} edited`)
+	if (trail.commandsRun > 0) parts.push(`${trail.commandsRun} cmd`)
+	return parts.length > 0 ? parts.join(" · ") : null
 }
 
 function formatDuration(ms: number): string {
@@ -223,6 +305,7 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 	}
 
 	const isAwaiting = state.phase === "awaiting_user"
+	const trailSummary = formatTurnTrail(state.trail)
 	const dotClass = isAwaiting
 		? "bg-amber-400"
 		: state.phase === "editing"
@@ -233,73 +316,92 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 		<div
 			aria-live="polite"
 			className={cn(
-				"flex items-center justify-between gap-2 px-3 py-1.5 border-b border-border/20 text-[11px] select-none transition-colors duration-200",
+				"flex flex-col gap-0.5 px-3 py-1.5 border-b border-border/20 text-[11px] select-none transition-colors duration-200",
 				isAwaiting ? "bg-amber-500/[0.06]" : "bg-lumi/[0.06]",
 			)}
 			data-testid="live-loop-banner"
 			role="status">
-			<div className="flex items-center gap-1.5 min-w-0 flex-1">
-				<span aria-hidden className={cn("inline-block size-1.5 rounded-full shrink-0", dotClass)} />
-				<span
-					className={cn("font-medium shrink-0", isAwaiting ? "text-amber-700 dark:text-amber-300" : "text-foreground/90")}
-					data-testid="live-loop-phase">
-					{state.label}
-				</span>
-				{state.detail && (
-					<span className="truncate text-muted-foreground min-w-0" data-testid="live-loop-detail" title={state.detail}>
-						{state.detail}
-					</span>
-				)}
-				{((state.linesAdded ?? 0) > 0 || (state.linesRemoved ?? 0) > 0) && (
-					<span className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums shrink-0">
-						{(state.linesAdded ?? 0) > 0 && (
-							<span className="text-emerald-700 dark:text-emerald-400">+{state.linesAdded}</span>
-						)}
-						{(state.linesRemoved ?? 0) > 0 && (
-							<span className="text-red-700 dark:text-red-400">-{state.linesRemoved}</span>
-						)}
-					</span>
-				)}
-				{!isAwaiting && elapsedMs >= 1000 && (
-					<span className="text-[10px] font-mono tabular-nums text-muted-foreground/75 shrink-0">
-						{formatDuration(elapsedMs)}
-					</span>
-				)}
-			</div>
-
-			<div className="flex items-center gap-1.5 shrink-0">
-				{recentSteerNote && (
+			<div className="flex items-center justify-between gap-2 min-w-0">
+				<div className="flex items-center gap-1.5 min-w-0 flex-1">
+					<span aria-hidden className={cn("inline-block size-1.5 rounded-full shrink-0", dotClass)} />
 					<span
-						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-emerald-500/12 border border-emerald-500/35 text-[10px] text-emerald-700 dark:text-emerald-300 max-w-[140px]"
-						data-testid="live-loop-steer-ack"
-						title={`Sent to LUMI: ${recentSteerNote}`}>
-						<Check aria-hidden className="size-2.5 shrink-0" />
-						<span className="truncate">Steered</span>
+						className={cn("font-medium shrink-0", isAwaiting ? "text-amber-700 dark:text-amber-300" : "text-foreground/90")}
+						data-testid="live-loop-phase">
+						{state.label}
 					</span>
-				)}
-				{state.canSteer && (
-					<button
-						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-lumi/12 dark:bg-lumi-cyan/12 border border-lumi/35 dark:border-lumi-cyan/35 text-[10px] text-lumi dark:text-lumi-cyan hover:bg-lumi/20 dark:hover:bg-lumi-cyan/22 cursor-pointer transition-colors"
-						data-testid="live-loop-steer-btn"
-						onClick={onFocusSteer}
-						title="Type anytime to guide LUMI mid-turn"
-						type="button">
-						<CornerDownLeft aria-hidden className="size-2.5" />
-						<span>Steer</span>
-					</button>
-				)}
-				{!isAwaiting && (
-					<button
-						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-transparent border border-border/35 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
-						data-testid="live-loop-stop-btn"
-						onClick={onStop}
-						title="Stop current run (Esc)"
-						type="button">
-						<OctagonX aria-hidden className="size-2.5" />
-						<span>Stop</span>
-					</button>
-				)}
+					{state.detail && (
+						<span className="truncate text-muted-foreground min-w-0" data-testid="live-loop-detail" title={state.detail}>
+							{state.detail}
+						</span>
+					)}
+					{((state.linesAdded ?? 0) > 0 || (state.linesRemoved ?? 0) > 0) && (
+						<span className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums shrink-0">
+							{(state.linesAdded ?? 0) > 0 && (
+								<span className="text-emerald-700 dark:text-emerald-400">+{state.linesAdded}</span>
+							)}
+							{(state.linesRemoved ?? 0) > 0 && (
+								<span className="text-red-700 dark:text-red-400">-{state.linesRemoved}</span>
+							)}
+						</span>
+					)}
+					{!isAwaiting && elapsedMs >= 1000 && (
+						<span className="text-[10px] font-mono tabular-nums text-muted-foreground/75 shrink-0">
+							{formatDuration(elapsedMs)}
+						</span>
+					)}
+				</div>
+
+				<div className="flex items-center gap-1.5 shrink-0">
+					{recentSteerNote && (
+						<span
+							className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-emerald-500/12 border border-emerald-500/35 text-[10px] text-emerald-700 dark:text-emerald-300 max-w-[140px]"
+							data-testid="live-loop-steer-ack"
+							title={`Sent to LUMI: ${recentSteerNote}`}>
+							<Check aria-hidden className="size-2.5 shrink-0" />
+							<span className="truncate">Steered</span>
+						</span>
+					)}
+					{state.canSteer && (
+						<button
+							className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-lumi/12 dark:bg-lumi-cyan/12 border border-lumi/35 dark:border-lumi-cyan/35 text-[10px] text-lumi dark:text-lumi-cyan hover:bg-lumi/20 dark:hover:bg-lumi-cyan/22 cursor-pointer transition-colors"
+							data-testid="live-loop-steer-btn"
+							onClick={onFocusSteer}
+							title="Type anytime to guide LUMI mid-turn"
+							type="button">
+							<CornerDownLeft aria-hidden className="size-2.5" />
+							<span>Steer</span>
+						</button>
+					)}
+					{!isAwaiting && (
+						<button
+							className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-transparent border border-border/35 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
+							data-testid="live-loop-stop-btn"
+							onClick={onStop}
+							title="Stop current run (Esc)"
+							type="button">
+							<OctagonX aria-hidden className="size-2.5" />
+							<span>Stop</span>
+						</button>
+					)}
+				</div>
 			</div>
+			{trailSummary && (
+				<div
+					className="flex items-center gap-1.5 pl-3 text-[10px] text-muted-foreground/80 tabular-nums"
+					data-testid="live-loop-trail">
+					<span>This turn: {trailSummary}</span>
+					{state.trail && (state.trail.totalAdded > 0 || state.trail.totalRemoved > 0) && (
+						<span className="inline-flex items-center gap-1 font-mono">
+							{state.trail.totalAdded > 0 && (
+								<span className="text-emerald-700 dark:text-emerald-400">+{state.trail.totalAdded}</span>
+							)}
+							{state.trail.totalRemoved > 0 && (
+								<span className="text-red-700 dark:text-red-400">-{state.trail.totalRemoved}</span>
+							)}
+						</span>
+					)}
+				</div>
+			)}
 		</div>
 	)
 })

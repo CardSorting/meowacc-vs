@@ -1,8 +1,15 @@
 /** [LAYER: UI] */
 import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { FileServiceClient } from "@/services/grpc-client"
 import { streamingDiffRevealTracker } from "@/utils/streamingDiff"
 import { StreamingDiffCard } from "./StreamingDiffCard"
+
+vi.mock("@/services/grpc-client", () => ({
+	FileServiceClient: {
+		openFileRelativePath: vi.fn().mockResolvedValue({}),
+	},
+}))
 
 const MULTI_CHANGE_DIFF = [
 	"--- a/src/worker.ts",
@@ -59,6 +66,8 @@ describe("StreamingDiffCard", () => {
 		expect(screen.getByTestId("streaming-diff-ratio")).toBeInTheDocument()
 		expect(screen.getByTestId("streaming-diff-hunk")).toHaveTextContent("L1–12")
 		expect(screen.getByTestId("streaming-diff-hunk")).toHaveTextContent("export function sync()")
+		expect(screen.getByTestId("streaming-diff-hunk-stats")).toHaveTextContent("+10")
+		expect(screen.getByTestId("streaming-diff-hunk-stats")).toHaveTextContent("-1")
 		expect(screen.getAllByTestId("streaming-diff-linenum").length).toBeGreaterThan(0)
 		expect(screen.getByTestId("intraline-del")).toHaveTextContent("legacy")
 		expect(screen.getByTestId("intraline-add")).toHaveTextContent("deterministic")
@@ -107,6 +116,43 @@ describe("StreamingDiffCard", () => {
 		expect(wrapBtn).toHaveAttribute("aria-pressed", "false")
 		fireEvent.click(wrapBtn)
 		expect(wrapBtn).toHaveAttribute("aria-pressed", "true")
+
+		// Clicking a line number opens the file at that exact line
+		const lineNums = screen.getAllByTestId("streaming-diff-linenum")
+		fireEvent.click(lineNums[0]!)
+		expect(FileServiceClient.openFileRelativePath).toHaveBeenCalledWith(
+			expect.objectContaining({ value: "src/a.ts:1" }),
+		)
+	})
+
+	it("filters unchanged context lines via the Changes toggle in Full mode", () => {
+		const diffWithContext = [
+			"--- a/src/ctx.ts",
+			"+++ b/src/ctx.ts",
+			"@@ -1,4 +1,4 @@ export function run() {",
+			" const keepMe = true",
+			"-const val = 1",
+			"+const val = 2",
+			" return val",
+		].join("\n")
+
+		render(
+			<StreamingDiffCard
+				defaultExpanded
+				diffText={diffWithContext}
+				filePath="src/ctx.ts"
+				isLive={false}
+				reduceMotion
+				rowId="test-ctx-filter"
+			/>,
+		)
+
+		expect(screen.getByTestId("streaming-diff-body")).toHaveTextContent("const keepMe = true")
+		const changesBtn = screen.getByTestId("streaming-diff-changes-only-btn")
+		fireEvent.click(changesBtn)
+		expect(changesBtn).toHaveAttribute("aria-pressed", "true")
+		expect(screen.getByTestId("streaming-diff-body")).not.toHaveTextContent("const keepMe = true")
+		expect(screen.getByTestId("streaming-diff-body")).toHaveTextContent("const val = 2")
 	})
 
 	it("switches to BRIEF DIFF when completed and supports selection hold + follow output resume", () => {

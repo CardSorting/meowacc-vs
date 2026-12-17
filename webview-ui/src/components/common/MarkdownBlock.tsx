@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icons"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
+import { normalizeCodeLanguagePlugin } from "./CodeBlock"
 import { WithCopyButton } from "./CopyButton"
 
 function parseMarkdownIntoBlocks(markdown: string): string[] {
@@ -24,86 +25,110 @@ function parseMarkdownIntoBlocks(markdown: string): string[] {
 	}
 }
 
+const REHYPE_PLUGINS = [[rehypeHighlight as any, {} as Options]] as any
+
+const FILE_EXISTS_CACHE_MAX = 512
+const FILE_EXISTS_TTL_MS = 30_000
+const fileExistsCache = new Map<string, { exists: boolean; expiresAt: number }>()
+const fileExistsInFlight = new Map<string, Promise<boolean>>()
+
+function checkFileExistsCached(filePath: string): Promise<boolean> {
+	const now = Date.now()
+	const cached = fileExistsCache.get(filePath)
+	if (cached && cached.expiresAt > now) {
+		// Refresh LRU order
+		fileExistsCache.delete(filePath)
+		fileExistsCache.set(filePath, cached)
+		return Promise.resolve(cached.exists)
+	}
+	const inflight = fileExistsInFlight.get(filePath)
+	if (inflight) {
+		return inflight
+	}
+	const promise = FileServiceClient.ifFileExistsRelativePath(StringRequest.create({ value: filePath }))
+		.then((res) => {
+			const exists = Boolean(res?.value)
+			if (fileExistsCache.size >= FILE_EXISTS_CACHE_MAX) {
+				const oldest = fileExistsCache.keys().next().value
+				if (oldest !== undefined) fileExistsCache.delete(oldest)
+			}
+			fileExistsCache.set(filePath, { exists, expiresAt: Date.now() + FILE_EXISTS_TTL_MS })
+			return exists
+		})
+		.catch(() => false)
+		.finally(() => {
+			fileExistsInFlight.delete(filePath)
+		})
+	fileExistsInFlight.set(filePath, promise)
+	return promise
+}
+
 const MemoizedMarkdownBlock = memo(
-	({ content }: { content: string }) => {
-		return (
-			<ReactMarkdown
-				components={{
-					pre: ({ children, ...preProps }: React.HTMLAttributes<HTMLPreElement>) => {
-						if (Array.isArray(children) && children.length === 1 && React.isValidElement(children[0])) {
-							const child = children[0] as React.ReactElement<{ className?: string }>
-							if (child.props?.className?.includes("language-mermaid")) {
+	({ content, isStreaming = false }: { content: string; isStreaming?: boolean }) => {
+		const components = useMemo(
+			() => ({
+				pre: ({ children, ...preProps }: React.HTMLAttributes<HTMLPreElement>) => {
+					if (Array.isArray(children) && children.length === 1 && React.isValidElement(children[0])) {
+						const child = children[0] as React.ReactElement<{ className?: string }>
+						if (child.props?.className?.includes("language-mermaid")) {
+							return child
+						}
+					}
+					return <PreWithCopyButton {...preProps}>{children}</PreWithCopyButton>
+				},
+				code: (props: ComponentProps<"code"> & { [key: string]: any }) => {
+					const className = props.className || ""
+					if (className.includes("language-mermaid")) {
+						const codeText = String(props.children || "")
+						return <MermaidBlock code={codeText} />
+					}
+
+					// Defer async file-exists RPC while the active block is mid-stream
+					return <InlineCodeWithFileCheck {...props} deferFileCheck={isStreaming} />
+				},
+				strong: (props: ComponentProps<"strong">) => {
+					const childrenText = React.Children.toArray(props.children)
+						.map((child) => {
+							if (typeof child === "string") {
 								return child
 							}
-						}
-						return <PreWithCopyButton {...preProps}>{children}</PreWithCopyButton>
-					},
-					code: (props: ComponentProps<"code"> & { [key: string]: any }) => {
-						const className = props.className || ""
-						if (className.includes("language-mermaid")) {
-							const codeText = String(props.children || "")
-							return <MermaidBlock code={codeText} />
-						}
+							if (typeof child === "object" && "props" in child && child.props.children) {
+								return String(child.props.children)
+							}
+							return ""
+						})
+						.join("")
 
-						// Use the async file check component for potential file paths
-						return <InlineCodeWithFileCheck {...props} />
-					},
-					strong: (props: ComponentProps<"strong">) => {
-						// Check if this is an "Act Mode" strong element by looking for the keyboard shortcut
-						// Handle both string children and array of children cases
-						const childrenText = React.Children.toArray(props.children)
-							.map((child) => {
-								if (typeof child === "string") {
-									return child
-								}
-								if (typeof child === "object" && "props" in child && child.props.children) {
-									return String(child.props.children)
-								}
-								return ""
-							})
-							.join("")
+					if (/^act mode\s*\(⌘⇧A\)$/i.test(childrenText)) {
+						return <strong {...props}>Act Mode</strong>
+					}
 
-						// Legacy plan/act copy may mention "Act Mode (⌘⇧A)" — render as plain text now.
-						if (/^act mode\s*\(⌘⇧A\)$/i.test(childrenText)) {
-							return <strong {...props}>Act Mode</strong>
-						}
+					return <strong {...props} />
+				},
+			}),
+			[isStreaming],
+		)
 
-						return <strong {...props} />
-					},
-				}}
-				rehypePlugins={[[rehypeHighlight as any, {} as Options]]}
-				remarkPlugins={[
-					[remarkGfm, { singleTilde: false }],
-					remarkPreventBoldFilenames,
-					remarkUrlToLink,
-					remarkMarkPotentialFilePaths,
-					() => {
-						return (tree: any) => {
-							visit(tree, "code", (node: any) => {
-								if (!node.lang) {
-									node.lang = "javascript"
-								} else if (node.lang.includes(".")) {
-									node.lang = node.lang.split(".").slice(-1)[0]
-								}
-							})
-						}
-					},
-				]}>
+		return (
+			<ReactMarkdown components={components} rehypePlugins={REHYPE_PLUGINS} remarkPlugins={REMARK_PLUGINS}>
 				{content}
 			</ReactMarkdown>
 		)
 	},
-	(prevProps, nextProps) => {
-		if (prevProps.content !== nextProps.content) return false
-		return true
-	},
+	(prevProps, nextProps) => prevProps.content === nextProps.content && prevProps.isStreaming === nextProps.isStreaming,
 )
 
 MemoizedMarkdownBlock.displayName = "MemoizedMarkdownBlock"
 
-const MemoizedMarkdown = memo(({ content, id }: { content: string; id: string }) => {
+const MemoizedMarkdown = memo(({ content, id, showCursor }: { content: string; id: string; showCursor?: boolean }) => {
 	const blocks = useMemo(() => parseMarkdownIntoBlocks(content), [content])
-	return blocks?.map((block, index) => <MemoizedMarkdownBlock content={block} key={`${id}-block_${index}`} />)
+	return blocks?.map((block, index) => (
+		<MemoizedMarkdownBlock
+			content={block}
+			isStreaming={Boolean(showCursor && index === blocks.length - 1)}
+			key={`${id}-block_${index}`}
+		/>
+	))
 })
 
 MemoizedMarkdown.displayName = "MemoizedMarkdown"
@@ -231,8 +256,8 @@ const PreWithCopyButton = ({ children, ...preProps }: React.HTMLAttributes<HTMLP
 	)
 }
 
-// Regex to detect potential file paths (used in both remark plugin and component)
-const FILE_PATH_REGEX = /^(?!\/)[\w\-./]+(?<!\/)$/
+// Regex to detect potential file paths — requires a path separator or extension so bare identifiers never spam RPCs
+const FILE_PATH_REGEX = /^(?!\/)(?=.*[/.])[\w\-./]+(?<!\/)$/
 
 /**
  * Custom remark plugin that marks potential file paths in inline code blocks
@@ -251,40 +276,47 @@ const remarkMarkPotentialFilePaths = () => {
 	}
 }
 
+const REMARK_PLUGINS: any[] = [
+	[remarkGfm, { singleTilde: false }],
+	remarkPreventBoldFilenames,
+	remarkUrlToLink,
+	remarkMarkPotentialFilePaths,
+	normalizeCodeLanguagePlugin,
+]
+
 /**
  * Component that renders inline code and checks if it's a valid file path asynchronously
- * Shows the code immediately, then adds the file link icon when confirmed
+ * Uses a bounded LRU + single-flight cache and defers RPC checks while a block is actively streaming.
  */
-const InlineCodeWithFileCheck: React.FC<ComponentProps<"code"> & { [key: string]: any }> = (props) => {
-	const [isFilePath, setIsFilePath] = useState<boolean | null>(null)
+const InlineCodeWithFileCheck: React.FC<ComponentProps<"code"> & { deferFileCheck?: boolean; [key: string]: any }> = ({
+	deferFileCheck = false,
+	...props
+}) => {
 	const filePath = typeof props.children === "string" ? props.children : String(props.children || "")
 	const isPotentialFilePath = props["data-potential-file-path"] === "true"
+	const [isFilePath, setIsFilePath] = useState<boolean | null>(() => {
+		if (!isPotentialFilePath) return null
+		const cached = fileExistsCache.get(filePath)
+		return cached && cached.expiresAt > Date.now() ? cached.exists : null
+	})
 
 	useEffect(() => {
-		if (!isPotentialFilePath) {
+		if (!isPotentialFilePath || deferFileCheck) {
 			return
 		}
 
 		let cancelled = false
 
-		// Check file existence asynchronously
-		FileServiceClient.ifFileExistsRelativePath(StringRequest.create({ value: filePath }))
-			.then((exists) => {
-				if (!cancelled) {
-					setIsFilePath(exists.value)
-				}
-			})
-			.catch((err) => {
-				console.debug(`Failed to check file existence for ${filePath}:`, err)
-				if (!cancelled) {
-					setIsFilePath(false)
-				}
-			})
+		void checkFileExistsCached(filePath).then((exists) => {
+			if (!cancelled) {
+				setIsFilePath(exists)
+			}
+		})
 
 		return () => {
 			cancelled = true
 		}
-	}, [filePath, isPotentialFilePath])
+	}, [deferFileCheck, filePath, isPotentialFilePath])
 
 	// If confirmed as a file path, render as clickable button
 	if (isFilePath) {
@@ -314,7 +346,7 @@ const MarkdownBlock = memo(({ markdown, compact, showCursor }: MarkdownBlockProp
 					"inline-cursor-container": showCursor,
 					"[&>p]:m-0": compact,
 				})}>
-				{markdown ? <MemoizedMarkdown content={markdown} id="markdown-block" /> : markdown}
+				{markdown ? <MemoizedMarkdown content={markdown} id="markdown-block" showCursor={showCursor} /> : markdown}
 			</span>
 		</div>
 	)

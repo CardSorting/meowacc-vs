@@ -28,6 +28,8 @@ interface ParsedHunkHeader {
 	newCount: number
 	symbol?: string
 	hunkIndex: number
+	added: number
+	removed: number
 }
 
 export interface ParsedUnifiedDiffLine {
@@ -330,6 +332,7 @@ export function parseUnifiedDiffLines(text: string): ParsedUnifiedDiffLine[] {
 	let oldLine: number | undefined
 	let newLine: number | undefined
 	let activeFilePath: string | undefined
+	let activeHunk: ParsedHunkHeader | undefined
 	let hunkIndex = 0
 
 	while (i < rawLines.length) {
@@ -390,8 +393,13 @@ export function parseUnifiedDiffLines(text: string): ParsedUnifiedDiffLine[] {
 					newCount,
 					...(symbol ? { symbol } : {}),
 					hunkIndex,
+					added: 0,
+					removed: 0,
 				}
+				activeHunk = hunkInfo
 				hunkIndex += 1
+			} else {
+				activeHunk = undefined
 			}
 			result.push({
 				kind: "hunk",
@@ -415,6 +423,7 @@ export function parseUnifiedDiffLines(text: string): ParsedUnifiedDiffLine[] {
 
 			for (let d = i; d < delEnd; d++) {
 				const raw = rawLines[d]!
+				if (activeHunk) activeHunk.removed += 1
 				delItems.push({
 					kind: "del",
 					raw,
@@ -425,6 +434,7 @@ export function parseUnifiedDiffLines(text: string): ParsedUnifiedDiffLine[] {
 			}
 			for (let a = delEnd; a < addEnd; a++) {
 				const raw = rawLines[a]!
+				if (activeHunk) activeHunk.added += 1
 				addItems.push({
 					kind: "add",
 					raw,
@@ -437,6 +447,7 @@ export function parseUnifiedDiffLines(text: string): ParsedUnifiedDiffLine[] {
 			result.push(...delItems, ...addItems)
 			i = addEnd
 		} else if (line.startsWith("+") && !line.startsWith("+++")) {
+			if (activeHunk) activeHunk.added += 1
 			result.push({
 				kind: "add",
 				raw: line,

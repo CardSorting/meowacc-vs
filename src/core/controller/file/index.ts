@@ -7,6 +7,7 @@ import { promisify } from "node:util"
 import { runEnvStringAction } from "@core/controller/rpcHelpers"
 import type { IController } from "@core/controller/types"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
+import { parseFilePathWithLine } from "@plumbing/pathLine"
 import { BooleanResponse, Empty, type BooleanRequest, type StringRequest, StringArrays } from "@shared/proto/dietcode/common"
 import {
 	type FileSearchRequest,
@@ -284,15 +285,17 @@ export async function ifFileExistsRelativePath(_controller: IController, request
 
 export async function openFileRelativePath(_controller: IController, request: StringRequest): Promise<Empty> {
 	const root = await getPrimaryWorkspaceRoot()
-	let target = request.value
-	if (!path.isAbsolute(request.value)) {
-		const safeTarget = await getSecurityGuard().resolveSafeWorkspacePath(root, request.value)
+	const { filePath: basePath, line } = parseFilePathWithLine(request.value)
+	let target = basePath
+	if (!path.isAbsolute(basePath)) {
+		const safeTarget = await getSecurityGuard().resolveSafeWorkspacePath(root, basePath)
 		if (!safeTarget) {
 			throw new RpcError(RpcErrorCode.PERMISSION_DENIED, "Path escapes workspace boundary")
 		}
 		target = safeTarget
 	}
-	await getHostProvider().hostBridge.windowClient.openFile({ filePath: target })
+	const targetWithLine = line !== undefined ? `${target}:${line}` : target
+	await getHostProvider().hostBridge.windowClient.openFile({ filePath: targetWithLine })
 	return Empty.create({})
 }
 

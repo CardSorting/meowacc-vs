@@ -5,6 +5,7 @@
 !bin/heav3ns-micro.exe
 !package.json
 !README.md
+!LICENSE
 dist/*.map
 dist/.proto-stage/**
 **/*.test.*

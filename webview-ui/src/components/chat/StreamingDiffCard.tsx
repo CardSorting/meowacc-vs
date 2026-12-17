@@ -5,6 +5,7 @@ import {
 	ChevronDown,
 	ChevronUp,
 	Copy,
+	Filter,
 	Maximize2,
 	MessageSquarePlus,
 	Minimize2,
@@ -149,6 +150,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		onQuoteLine,
 	}) => {
 		const [expanded, setExpanded] = useState(defaultExpanded)
+		const [changesOnly, setChangesOnly] = useState(false)
 		const [wrapLines, setWrapLines] = useState(false)
 		const [copied, setCopied] = useState(false)
 		const [holdingSelection, setHoldingSelection] = useState(false)
@@ -186,14 +188,20 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			[fullParsedLines, previewKind],
 		)
 
+		const hasContextLines = useMemo(
+			() => previewKind === "diff" && fullParsedLines.some((line) => line.kind === "context"),
+			[fullParsedLines, previewKind],
+		)
+
 		const targetLines = useMemo(() => {
 			const base = previewKind === "diff" && !expanded ? compressedFull.lines : fullParsedLines
 			if (previewKind !== "diff") return base
 			return base.filter((line) => {
+				if (expanded && changesOnly && line.kind === "context") return false
 				if (line.kind !== "meta") return true
 				return isMultiFile && Boolean(line.fileHeaderPath) && line.raw.startsWith("+++ ")
 			})
-		}, [compressedFull.lines, expanded, fullParsedLines, isMultiFile, previewKind])
+		}, [changesOnly, compressedFull.lines, expanded, fullParsedLines, isMultiFile, previewKind])
 
 		const targetRevealText = useMemo(
 			() =>
@@ -374,10 +382,11 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		}, [diffText, holdingSelection, onInspect, revealedLen, targetRevealText])
 
 		const handleOpenFile = useCallback(
-			(target?: string) => {
+			(target?: string, lineNumber?: number) => {
 				const pathToOpen = target || displayPath
 				if (!pathToOpen || pathToOpen === "Workspace edit") return
-				FileServiceClient.openFileRelativePath(StringRequest.create({ value: pathToOpen })).catch(() => undefined)
+				const value = lineNumber && lineNumber > 0 ? `${pathToOpen}:${lineNumber}` : pathToOpen
+				FileServiceClient.openFileRelativePath(StringRequest.create({ value })).catch(() => undefined)
 			},
 			[displayPath],
 		)
@@ -517,6 +526,24 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 								</button>
 							</span>
 						)}
+						{previewKind === "diff" && expanded && hasContextLines && (
+							<button
+								aria-label={changesOnly ? "Show unchanged context lines" : "Show changed lines only"}
+								aria-pressed={changesOnly}
+								className={cn(
+									"inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] cursor-pointer transition-colors",
+									changesOnly
+										? "border-lumi/45 dark:border-lumi-cyan/45 bg-lumi/10 dark:bg-lumi-cyan/10 text-lumi dark:text-lumi-cyan"
+										: "border-border/40 bg-transparent text-muted-foreground hover:text-foreground hover:bg-accent/20",
+								)}
+								data-testid="streaming-diff-changes-only-btn"
+								onClick={() => setChangesOnly((prev) => !prev)}
+								title={changesOnly ? "Show unchanged context lines" : "Hide unchanged context lines"}
+								type="button">
+								<Filter className="size-2.5" />
+								<span>Changes</span>
+							</button>
+						)}
 						<button
 							aria-label={wrapLines ? "Disable line wrap" : "Wrap long lines"}
 							aria-pressed={wrapLines}
@@ -564,6 +591,16 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 					</div>
 				</div>
 
+				{hasMoreToReveal && totalRevealChars > 0 && (
+					<div aria-hidden className="h-[1.5px] w-full bg-border/20 overflow-hidden motion-reduce:hidden">
+						<div
+							className="h-full w-full bg-lumi dark:bg-lumi-cyan origin-left transition-transform duration-75"
+							data-testid="streaming-diff-progress"
+							style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, revealedLen / totalRevealChars))})` }}
+						/>
+					</div>
+				)}
+
 				<div
 					className="max-h-72 overflow-y-auto overflow-x-auto font-mono text-[11px] leading-relaxed py-1"
 					data-testid="streaming-diff-body"
@@ -597,19 +634,35 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 							renderedHunkCounter += 1
 							const { rangeLabel, symbol } = formatHunkRange(line)
 							const isCurrentHunk = hunkPositions.length >= 2 && hunkOrder === activeHunkIdx % totalHunkCount
+							const hunkAdded = line.hunkInfo?.added ?? 0
+							const hunkRemoved = line.hunkInfo?.removed ?? 0
 							return (
 								<div
 									className={cn(
-										"flex items-center gap-2 px-2.5 py-0.5 mt-0.5 first:mt-0 text-foreground/85 dark:text-lumi-lavender/95 text-[10px] border-y border-border/15 select-none transition-colors",
+										"flex items-center justify-between gap-2 px-2.5 py-0.5 mt-0.5 first:mt-0 text-foreground/85 dark:text-lumi-lavender/95 text-[10px] border-y border-border/15 select-none transition-colors",
 										isCurrentHunk ? "bg-lumi/[0.16] dark:bg-lumi-cyan/[0.14]" : "bg-lumi/[0.08]",
 									)}
 									data-hunk-idx={hunkOrder}
 									data-testid="streaming-diff-hunk"
 									key={`hunk-${index}`}>
-									<span className="font-mono font-semibold tabular-nums text-lumi dark:text-lumi-cyan shrink-0">
-										{rangeLabel}
-									</span>
-									{symbol && <span className="truncate font-mono opacity-85">{symbol}</span>}
+									<div className="flex items-center gap-2 min-w-0">
+										<span className="font-mono font-semibold tabular-nums text-lumi dark:text-lumi-cyan shrink-0">
+											{rangeLabel}
+										</span>
+										{symbol && <span className="truncate font-mono opacity-85">{symbol}</span>}
+									</div>
+									{(hunkAdded > 0 || hunkRemoved > 0) && (
+										<span
+											className="inline-flex items-center gap-1 font-mono text-[9px] tabular-nums shrink-0"
+											data-testid="streaming-diff-hunk-stats">
+											{hunkAdded > 0 && (
+												<span className="text-emerald-700 dark:text-emerald-400">+{hunkAdded}</span>
+											)}
+											{hunkRemoved > 0 && (
+												<span className="text-red-700 dark:text-red-400">-{hunkRemoved}</span>
+											)}
+										</span>
+									)}
 								</div>
 							)
 						}
@@ -641,19 +694,34 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 									isWriteHead && "bg-lumi-cyan/[0.14]",
 								)}
 								key={`${index}-${line.kind}`}>
-								{hasLineNumbers && (
-									<span
-										aria-hidden
-										className={cn(
-											"w-8 pr-2 text-right select-none shrink-0 tabular-nums text-[10px]",
-											line.kind === "add" && "text-emerald-700/70 dark:text-emerald-400/65",
-											line.kind === "del" && "text-red-700/70 dark:text-red-400/65",
-											line.kind === "context" && "text-muted-foreground/55",
-										)}
-										data-testid="streaming-diff-linenum">
-										{lineNumDisplay ?? ""}
-									</span>
-								)}
+								{hasLineNumbers &&
+									(lineNumDisplay !== undefined && (line.filePath || displayPath) !== "Workspace edit" ? (
+										<button
+											className={cn(
+												"w-8 pr-2 text-right select-none shrink-0 tabular-nums text-[10px] bg-transparent border-0 p-0 hover:underline cursor-pointer",
+												line.kind === "add" && "text-emerald-700/75 dark:text-emerald-400/70 hover:text-emerald-600 dark:hover:text-emerald-300",
+												line.kind === "del" && "text-red-700/75 dark:text-red-400/70 hover:text-red-600 dark:hover:text-red-300",
+												line.kind === "context" && "text-muted-foreground/55 hover:text-foreground",
+											)}
+											data-testid="streaming-diff-linenum"
+											onClick={() => handleOpenFile(line.filePath || displayPath, lineNumDisplay)}
+											title={`Jump to ${line.filePath || displayPath}:${lineNumDisplay}`}
+											type="button">
+											{lineNumDisplay}
+										</button>
+									) : (
+										<span
+											aria-hidden
+											className={cn(
+												"w-8 pr-2 text-right select-none shrink-0 tabular-nums text-[10px]",
+												line.kind === "add" && "text-emerald-700/70 dark:text-emerald-400/65",
+												line.kind === "del" && "text-red-700/70 dark:text-red-400/65",
+												line.kind === "context" && "text-muted-foreground/55",
+											)}
+											data-testid="streaming-diff-linenum">
+											{lineNumDisplay ?? ""}
+										</span>
+									))}
 								{previewKind === "diff" && (line.kind === "add" || line.kind === "del" || line.kind === "context") && (
 									<span
 										aria-hidden

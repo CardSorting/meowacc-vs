@@ -119,7 +119,7 @@ const StyledPre = styled.pre<{ theme: any }>`
 			.join("")}
 `
 
-const normalizeCodeLanguagePlugin = () => {
+export const normalizeCodeLanguagePlugin = () => {
 	return (tree: any) => {
 		visit(tree, "code", (node: any) => {
 			if (!node.lang) {

@@ -222,13 +222,7 @@ export async function writeMemory(
 	)
 }
 
-export async function removeMemory(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(controller, "memory.remove", { id: request.value }, context?.signal)
-}
+export const removeMemory = makeStringArgRuntimeHandler("memory.remove", (value) => ({ id: value }))
 
 export async function runSpiderCheck(
 	controller: IController,

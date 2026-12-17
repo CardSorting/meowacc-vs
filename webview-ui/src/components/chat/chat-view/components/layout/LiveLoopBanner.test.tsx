@@ -95,4 +95,41 @@ describe("LiveLoopBanner", () => {
 		expect(screen.getByTestId("quoted-code-snippet")).toHaveTextContent("-const mode = 'legacy'")
 		expect(screen.getByText("Steering on")).toBeInTheDocument()
 	})
+
+	it("computes and renders turn momentum trail scoped to the latest user turn", () => {
+		const messages: DietCodeMessage[] = [
+			{ ts: 1, type: "say", say: "task", text: "Initial task" },
+			{ ts: 2, type: "say", say: "tool", text: JSON.stringify({ tool: "readFile", path: "src/old.ts" }) },
+			{ ts: 3, type: "say", say: "user_feedback", text: "Now optimize diff card" },
+			{ ts: 4, type: "say", say: "tool", text: JSON.stringify({ tool: "readFile", path: "src/a.ts" }) },
+			{ ts: 5, type: "say", say: "tool", text: JSON.stringify({ tool: "readFile", path: "src/b.ts" }) },
+			{ ts: 6, type: "say", say: "command", text: "npm test" },
+			{
+				ts: 7,
+				type: "say",
+				say: "tool",
+				partial: true,
+				text: JSON.stringify({
+					tool: "editedExistingFile",
+					path: "src/c.ts",
+					linesAdded: 12,
+					linesRemoved: 3,
+				}),
+			},
+		]
+
+		const state = deriveLiveLoopState(messages, undefined)
+		expect(state.trail).toEqual({
+			filesRead: 2,
+			filesEdited: 1,
+			commandsRun: 1,
+			totalAdded: 12,
+			totalRemoved: 3,
+		})
+
+		render(<LiveLoopBanner onFocusSteer={vi.fn()} onStop={vi.fn()} state={state} />)
+		expect(screen.getByTestId("live-loop-trail")).toHaveTextContent("This turn: 2 read · 1 edited · 1 cmd")
+		expect(screen.getByTestId("live-loop-trail")).toHaveTextContent("+12")
+		expect(screen.getByTestId("live-loop-trail")).toHaveTextContent("-3")
+	})
 })
