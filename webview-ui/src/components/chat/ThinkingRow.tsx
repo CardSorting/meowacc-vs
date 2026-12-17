@@ -181,9 +181,19 @@ export const ThinkingRow = memo(
 				) : null}
 
 				{effectiveExpanded && reasoningContent ? (
-					<div className="relative mt-1 mb-2 rounded-md border border-border/20 bg-background/40">
+					<div
+						className={cn(
+							"relative mt-1 mb-2 rounded-lg border overflow-hidden transition-colors duration-200",
+							isStreaming
+								? "border-lumi/35 dark:border-lumi-cyan/35 bg-lumi/[0.04] dark:bg-lumi-cyan/[0.04]"
+								: "border-border/20 bg-background/40",
+						)}>
+						{isStreaming && <div aria-hidden className="lumi-stream-bar" data-testid="thinking-stream-bar" />}
 						<div
-							className="max-h-[168px] overflow-y-auto px-2.5 py-2 text-description leading-relaxed whitespace-pre-wrap break-words text-[12px]"
+							className={cn(
+								"lumi-thin-scroll max-h-[168px] overflow-y-auto px-2.5 py-2 text-description leading-relaxed whitespace-pre-wrap break-words text-[12px]",
+								isStreaming && followingLive && reasoningContent.split("\n").length >= 4 && "lumi-stream-fade-top",
+							)}
 							data-testid="thinking-content"
 							onScroll={handleScroll}
 							ref={scrollRef}>

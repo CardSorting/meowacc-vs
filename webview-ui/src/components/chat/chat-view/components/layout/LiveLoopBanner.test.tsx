@@ -62,6 +62,7 @@ describe("LiveLoopBanner", () => {
 		render(<LiveLoopBanner onFocusSteer={onFocusSteer} onStop={onStop} recentSteerNote="Keep legacy fallback" state={state} />)
 
 		expect(screen.getByTestId("live-loop-phase")).toHaveTextContent("Thinking")
+		expect(screen.getByTestId("live-loop-stream-bar")).toBeInTheDocument()
 		expect(screen.getByTestId("live-loop-detail")).toHaveTextContent("Comparing hunk boundaries")
 		expect(screen.getByTestId("live-loop-steer-ack")).toHaveTextContent("Steered")
 

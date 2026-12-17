@@ -20,7 +20,13 @@ import {
 	type SwarmFormationRequest,
 } from "@shared/proto/dietcode/runtime"
 
-import { callRuntimeJson, isAllowedRawRpcMethod, makeStringArgRuntimeHandler, parseJsonObject } from "./helpers"
+import {
+	callRuntimeJson,
+	isAllowedRawRpcMethod,
+	makeBooleanArgRuntimeHandler,
+	makeStringArgRuntimeHandler,
+	parseJsonObject,
+} from "./helpers"
 
 export {
 	cancelAllTasks,
@@ -440,13 +446,7 @@ export async function discoverProviderModels(
 	)
 }
 
-export async function getMeowAccSummary(
-	controller: IController,
-	request: BooleanRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(controller, "meowaccStatus", { sync: request.value }, context?.signal)
-}
+export const getMeowAccSummary = makeBooleanArgRuntimeHandler("meowaccStatus", (sync) => ({ sync }))
 
 export const getCreditWatch = makeStringArgRuntimeHandler("meowaccCreditWatch", (value) =>
 	value ? { provider: value } : {},

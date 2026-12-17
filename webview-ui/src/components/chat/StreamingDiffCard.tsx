@@ -576,18 +576,21 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 
 				<MultiFileJumpBar files={filePillStats} onJumpFile={handleJumpToFile} />
 
-				{hasMoreToReveal && totalRevealChars > 0 && (
-					<div aria-hidden className="h-[1.5px] w-full bg-border/20 overflow-hidden motion-reduce:hidden">
-						<div
-							className="h-full w-full bg-lumi dark:bg-lumi-cyan origin-left transition-transform duration-75"
-							data-testid="streaming-diff-progress"
-							style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, revealedLen / totalRevealChars))})` }}
-						/>
-					</div>
-				)}
+				{isLive &&
+					(hasMoreToReveal && totalRevealChars > 0 ? (
+						<div aria-hidden className="h-[1.5px] w-full bg-border/20 overflow-hidden motion-reduce:hidden">
+							<div
+								className="h-full w-full bg-lumi dark:bg-lumi-cyan origin-left transition-transform duration-75"
+								data-testid="streaming-diff-progress"
+								style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, revealedLen / totalRevealChars))})` }}
+							/>
+						</div>
+					) : (
+						<div aria-hidden className="lumi-stream-bar" data-testid="streaming-diff-stream-bar" />
+					))}
 
 				<div
-					className="max-h-72 overflow-y-auto overflow-x-auto font-mono text-[11px] leading-relaxed py-1"
+					className="lumi-thin-scroll max-h-72 overflow-y-auto overflow-x-auto font-mono text-[11px] leading-relaxed py-1"
 					data-testid="streaming-diff-body"
 					onMouseUp={handleSelectionChange}
 					onScroll={handleScroll}

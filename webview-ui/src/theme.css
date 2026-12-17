@@ -426,9 +426,9 @@
 		@apply text-base text-foreground font-base;
 
 		pre {
-			@apply bg-code rounded-xs overflow-x-auto overflow-y-hidden;
-			margin: 13px 0;
-			padding: 10px 10px;
+			@apply bg-code rounded-md overflow-x-auto overflow-y-hidden border border-border/20;
+			margin: 12px 0;
+			padding: 10px 12px;
 			max-width: calc(100vw - 20px);
 			padding-right: 70px;
 		}
@@ -451,7 +451,7 @@
 		li,
 		ol,
 		ul {
-			@apply leading-tight;
+			@apply leading-relaxed line-clamp-none;
 		}
 		hr,
 		ul,

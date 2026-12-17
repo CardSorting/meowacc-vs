@@ -149,7 +149,7 @@ export const CommandOutputContent = memo(
 					</div>
 				</div>
 				<div
-					className={cn("text-foreground bg-code overflow-y-auto", {
+					className={cn("lumi-thin-scroll text-foreground bg-code overflow-y-auto", {
 						"max-h-[75px]": !shouldAutoShow && !isOutputFullyExpanded,
 						"max-h-[200px]": !shouldAutoShow && isOutputFullyExpanded,
 						"overflow-y-visible": shouldAutoShow,
@@ -249,6 +249,7 @@ export const CommandOutputRow = memo(
 						"min-w-0 overflow-hidden bg-code rounded-md border transition-colors duration-200",
 						running ? "border-lumi-cyan/45" : "border-editor-group-border",
 					)}>
+					{running && <div aria-hidden className="lumi-stream-bar" data-testid="command-stream-bar" />}
 					{command && (
 						<div className="bg-code flex flex-wrap gap-2 items-center justify-between px-2 py-2.5 border-b border-editor-group-border rounded-sm rounded-b-none">
 							<div className="flex items-center gap-2 flex-1 min-w-0">

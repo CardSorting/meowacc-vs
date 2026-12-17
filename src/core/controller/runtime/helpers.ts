@@ -2,7 +2,7 @@
 import type { IController } from "@core/controller/types"
 import type { RpcContext } from "@domain/rpc-types"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
-import type { StringRequest } from "@shared/proto/dietcode/common"
+import type { BooleanRequest, StringRequest } from "@shared/proto/dietcode/common"
 import { RuntimeJsonResponse } from "@shared/proto/dietcode/runtime"
 
 const ALLOWED_RAW_RPC_PREFIXES = [
@@ -110,5 +110,13 @@ export function makeStringArgRuntimeHandler(
 	buildPayload: (value: string) => Record<string, unknown>,
 ) {
 	return (controller: IController, request: StringRequest, context?: RpcContext): Promise<RuntimeJsonResponse> =>
+		callRuntimeJson(controller, method, buildPayload(request.value), context?.signal)
+}
+
+export function makeBooleanArgRuntimeHandler(
+	method: string,
+	buildPayload: (value: boolean) => Record<string, unknown>,
+) {
+	return (controller: IController, request: BooleanRequest, context?: RpcContext): Promise<RuntimeJsonResponse> =>
 		callRuntimeJson(controller, method, buildPayload(request.value), context?.signal)
 }

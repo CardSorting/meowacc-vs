@@ -23,6 +23,7 @@ import McpResponseDisplay from "@/components/mcp/chat-display/McpResponseDisplay
 import { Icon } from "@/components/ui/icons"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { APPROVAL, pickRecoveryLine, pickStuckLine } from "@/copy/lumiVoice"
+import { cn } from "@/lib/utils"
 import { safeJsonParse } from "@/utils/safeJson"
 import CodeAccordian from "../common/CodeAccordian"
 import { AuditAdvisoryRow } from "./AuditAdvisoryRow"
@@ -482,10 +483,33 @@ export const ChatRowContent = memo(
 							</div>
 						)
 					case "text": {
+						const isStreamingText = message.partial === true
 						return (
 							<WithCopyButton onMouseUp={handleMouseUp} ref={contentRef} textToCopy={message.text}>
-								<div className="my-2 px-3 py-2.5 rounded-lg border border-border/30 bg-code">
-									<MarkdownRow markdown={message.text} showCursor={message.partial === true} />
+								<div
+									className={cn(
+										"my-2 rounded-lg border bg-code overflow-hidden transition-colors duration-300",
+										isStreamingText
+											? "border-lumi/40 dark:border-lumi-cyan/40 shadow-[0_0_0_1px_rgba(107,181,201,0.10)]"
+											: "border-border/30",
+									)}
+									data-streaming={isStreamingText ? "true" : undefined}
+									data-testid="assistant-text-card">
+									{isStreamingText && (
+										<>
+											<div aria-hidden className="lumi-stream-bar" data-testid="assistant-stream-bar" />
+											<div className="flex items-center gap-1.5 px-3 pt-2 pb-0.5 text-[10px] font-medium text-lumi dark:text-lumi-cyan select-none">
+												<span
+													aria-hidden
+													className="inline-block size-1.5 rounded-full bg-lumi dark:bg-lumi-cyan animate-pulse motion-reduce:animate-none"
+												/>
+												<span>Writing response</span>
+											</div>
+										</>
+									)}
+									<div className={cn("px-3", isStreamingText ? "pt-1 pb-2.5" : "py-2.5")}>
+										<MarkdownRow markdown={message.text} showCursor={isStreamingText} />
+									</div>
 								</div>
 							</WithCopyButton>
 						)

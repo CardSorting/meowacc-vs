@@ -105,7 +105,7 @@ export const MultiFileJumpBar = memo<{
 	if (files.length < 2) return null
 	return (
 		<div
-			className="flex items-center gap-1 px-2.5 py-1 border-b border-border/20 bg-background/30 overflow-x-auto"
+			className="lumi-scroll-chips flex items-center gap-1 px-2.5 py-1 border-b border-border/20 bg-background/30 overflow-x-auto"
 			data-testid="streaming-diff-file-pills">
 			{files.map((item) => {
 				const shortName = item.filePath.split("/").pop() || item.filePath
@@ -236,7 +236,7 @@ export const StreamingDiffLineRow = memo<{
 				(lineNumDisplay !== undefined && targetPath !== "Workspace edit" ? (
 					<button
 						className={cn(
-							"w-8 pr-2 text-right select-none shrink-0 tabular-nums text-[10px] bg-transparent border-0 p-0 hover:underline cursor-pointer",
+							"w-9 pr-2 mr-1 text-right select-none shrink-0 tabular-nums text-[10px] bg-transparent border-0 border-r border-border/15 p-0 hover:underline cursor-pointer",
 							line.kind === "add" &&
 								"text-emerald-700/75 dark:text-emerald-400/70 hover:text-emerald-600 dark:hover:text-emerald-300",
 							line.kind === "del" && "text-red-700/75 dark:text-red-400/70 hover:text-red-600 dark:hover:text-red-300",
@@ -252,7 +252,7 @@ export const StreamingDiffLineRow = memo<{
 					<span
 						aria-hidden
 						className={cn(
-							"w-8 pr-2 text-right select-none shrink-0 tabular-nums text-[10px]",
+							"w-9 pr-2 mr-1 text-right select-none shrink-0 tabular-nums text-[10px] border-r border-border/15",
 							line.kind === "add" && "text-emerald-700/70 dark:text-emerald-400/65",
 							line.kind === "del" && "text-red-700/70 dark:text-red-400/65",
 							line.kind === "context" && "text-muted-foreground/55",

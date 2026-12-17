@@ -41,4 +41,19 @@ describe("UserMessage – IME composition handling", () => {
 
 		expect(sendMessageFromChatRow).not.toHaveBeenCalled()
 	})
+
+	it("renders structured clickable code-line steering pill for [context] quoted messages", () => {
+		const { getByTestId, getByText } = render(
+			<UserMessage
+				images={[]}
+				messageTs={Date.now()}
+				sendMessageFromChatRow={vi.fn()}
+				text={"[context] \n> src/worker.ts:12 | -const mode = 'legacy'\n[/context] \n\nKeep the fallback"}
+			/>,
+		)
+
+		expect(getByTestId("user-message-context-pill")).toBeInTheDocument()
+		expect(getByTestId("user-message-code-loc")).toHaveTextContent("src/worker.ts:12")
+		expect(getByText("Keep the fallback")).toBeInTheDocument()
+	})
 })

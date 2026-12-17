@@ -1,13 +1,37 @@
 /** [LAYER: UI] */
 import { CheckpointRestoreRequest } from "@shared/proto/dietcode/checkpoints"
+import { StringRequest } from "@shared/proto/dietcode/common"
 import { DietCodeCheckpointRestore } from "@shared/WebviewMessage"
+import { FileCode2, Reply } from "lucide-react"
 import React, { forwardRef, useMemo, useRef, useState } from "react"
 import DynamicTextArea from "react-textarea-autosize"
 import Thumbnails from "@/components/common/Thumbnails"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { cn } from "@/lib/utils"
-import { CheckpointsServiceClient } from "@/services/grpc-client"
+import { CheckpointsServiceClient, FileServiceClient } from "@/services/grpc-client"
 import { highlightText } from "./task-header/Highlights"
+
+const USER_CONTEXT_BLOCK_RE = /^\s*\[context\]\s*\n>\s*([\s\S]*?)\s*\n\[\/context\]\s*\n*([\s\S]*)$/
+const USER_CODE_REF_RE = /^([^\s|]+:\d+)\s*\|\s*([+\- ]?)(.*)$/
+
+function parseUserSteeringContext(raw?: string): { quote?: string; codeLoc?: string; codePrefix?: string; codeSnippet?: string; body: string } {
+	if (!raw) return { body: "" }
+	const match = USER_CONTEXT_BLOCK_RE.exec(raw)
+	if (!match) return { body: raw }
+	const quote = match[1]!.trim()
+	const body = match[2]!.trim()
+	const codeMatch = USER_CODE_REF_RE.exec(quote)
+	if (codeMatch) {
+		return {
+			quote,
+			codeLoc: codeMatch[1],
+			codePrefix: codeMatch[2],
+			codeSnippet: codeMatch[3],
+			body,
+		}
+	}
+	return { quote, body }
+}
 
 interface UserMessageProps {
 	text?: string
@@ -23,7 +47,8 @@ const UserMessage: React.FC<UserMessageProps> = ({ text, images, files, messageT
 	const textAreaRef = useRef<HTMLTextAreaElement>(null)
 	const { checkpointManagerErrorMessage } = useExtensionState()
 
-	const highlightedText = useMemo(() => highlightText(editedText || text), [editedText, text])
+	const parsedContext = useMemo(() => parseUserSteeringContext(editedText || text), [editedText, text])
+	const highlightedText = useMemo(() => highlightText(parsedContext.body), [parsedContext.body])
 
 	// Create refs for the buttons to check in the blur handler
 	const restoreAllButtonRef = useRef<HTMLButtonElement>(null)
@@ -185,9 +210,46 @@ const UserMessage: React.FC<UserMessageProps> = ({ text, images, files, messageT
 					</div>
 				</>
 			) : (
-				<span className="text-sm" style={{ display: "block" }}>
-					{highlightedText}
-				</span>
+				<div className="flex flex-col gap-1.5">
+					{parsedContext.quote && (
+						<div
+							className="flex items-start gap-1.5 rounded-md px-2 py-1 bg-black/15 dark:bg-black/25 border border-white/15 text-xs"
+							data-testid="user-message-context-pill"
+							onClick={(e) => {
+								if (parsedContext.codeLoc) {
+									e.stopPropagation()
+									FileServiceClient.openFileRelativePath(
+										StringRequest.create({ value: parsedContext.codeLoc }),
+									).catch(() => undefined)
+								}
+							}}>
+							{parsedContext.codeLoc ? (
+								<FileCode2 aria-hidden className="size-3.5 shrink-0 mt-0.5 opacity-85" />
+							) : (
+								<Reply aria-hidden className="size-3 shrink-0 mt-0.5 opacity-80" />
+							)}
+							{parsedContext.codeLoc ? (
+								<div className="min-w-0 flex-1 flex flex-col gap-0.5">
+									<span
+										className="font-mono text-[10px] font-semibold underline decoration-white/40 cursor-pointer truncate"
+										data-testid="user-message-code-loc"
+										title={`Open ${parsedContext.codeLoc}`}>
+										{parsedContext.codeLoc}
+									</span>
+									<code className="font-mono text-[11px] opacity-90 truncate bg-transparent">
+										{parsedContext.codePrefix}
+										{parsedContext.codeSnippet}
+									</code>
+								</div>
+							) : (
+								<span className="text-[11px] opacity-90 line-clamp-2 min-w-0 flex-1">{parsedContext.quote}</span>
+							)}
+						</div>
+					)}
+					<span className="text-sm" style={{ display: "block" }}>
+						{highlightedText}
+					</span>
+				</div>
 			)}
 			{((images && images.length > 0) || (files && files.length > 0)) && (
 				<Thumbnails files={files ?? []} images={images ?? []} style={{ marginTop: "8px" }} />

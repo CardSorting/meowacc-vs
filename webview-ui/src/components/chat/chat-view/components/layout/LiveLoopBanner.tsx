@@ -1,7 +1,7 @@
 /** [LAYER: UI] */
 import { canSendSteeringMessage } from "@shared/agentActivity"
 import type { DietCodeAsk, DietCodeMessage, DietCodeSayTool } from "@shared/ExtensionMessage"
-import { Check, CornerDownLeft, OctagonX } from "lucide-react"
+import { Brain, Check, CornerDownLeft, MessageSquare, OctagonX, Pencil, PenLine, Search, Terminal } from "lucide-react"
 import { memo, useEffect, useState } from "react"
 import { cleanPathPrefix } from "@/components/common/CodeAccordian"
 import { cn } from "@/lib/utils"
@@ -281,6 +281,16 @@ interface LiveLoopBannerProps {
 	recentSteerNote?: string | null
 }
 
+const PHASE_ICONS = {
+	idle: Brain,
+	thinking: Brain,
+	reading: Search,
+	editing: Pencil,
+	running: Terminal,
+	responding: PenLine,
+	awaiting_user: MessageSquare,
+} as const
+
 /**
  * Compact, human-in-the-loop live status bar anchored right above the composer.
  * Keeps the user informed of what LUMI is doing and signals instant steering / stop control.
@@ -306,6 +316,7 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 
 	const isAwaiting = state.phase === "awaiting_user"
 	const trailSummary = formatTurnTrail(state.trail)
+	const PhaseIcon = PHASE_ICONS[state.phase]
 	const dotClass = isAwaiting
 		? "bg-amber-400"
 		: state.phase === "editing"
@@ -316,14 +327,31 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 		<div
 			aria-live="polite"
 			className={cn(
-				"flex flex-col gap-0.5 px-3 py-1.5 border-b border-border/20 text-[11px] select-none transition-colors duration-200",
+				"flex flex-col border-b border-border/20 text-[11px] select-none transition-colors duration-200 overflow-hidden",
 				isAwaiting ? "bg-amber-500/[0.06]" : "bg-lumi/[0.06]",
 			)}
 			data-testid="live-loop-banner"
 			role="status">
+			{isAwaiting ? (
+				<div aria-hidden className="h-[1.5px] w-full bg-amber-400/55" />
+			) : (
+				<div aria-hidden className="lumi-stream-bar" data-testid="live-loop-stream-bar" />
+			)}
+			<div className="flex flex-col gap-0.5 px-3 py-1.5">
 			<div className="flex items-center justify-between gap-2 min-w-0">
 				<div className="flex items-center gap-1.5 min-w-0 flex-1">
 					<span aria-hidden className={cn("inline-block size-1.5 rounded-full shrink-0", dotClass)} />
+					<PhaseIcon
+						aria-hidden
+						className={cn(
+							"size-3 shrink-0",
+							isAwaiting
+								? "text-amber-600 dark:text-amber-300"
+								: state.phase === "editing"
+									? "text-emerald-600 dark:text-emerald-400"
+									: "text-lumi dark:text-lumi-cyan",
+						)}
+					/>
 					<span
 						className={cn("font-medium shrink-0", isAwaiting ? "text-amber-700 dark:text-amber-300" : "text-foreground/90")}
 						data-testid="live-loop-phase">
@@ -402,6 +430,7 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 					)}
 				</div>
 			)}
+			</div>
 		</div>
 	)
 })

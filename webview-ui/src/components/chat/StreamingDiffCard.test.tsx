@@ -60,6 +60,7 @@ describe("StreamingDiffCard", () => {
 		)
 
 		expect(screen.getByTestId("streaming-diff-live-dot")).toBeInTheDocument()
+		expect(screen.getByTestId("streaming-diff-stream-bar")).toBeInTheDocument()
 		expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("LIVE STREAMING DIFF")
 		expect(screen.getByTestId("streaming-diff-stats")).toHaveTextContent("+10")
 		expect(screen.getByTestId("streaming-diff-stats")).toHaveTextContent("-1")

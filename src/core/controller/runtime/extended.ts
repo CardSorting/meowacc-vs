@@ -2,7 +2,7 @@
 import type { IController } from "@core/controller/types"
 import type { RpcContext } from "@domain/rpc-types"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
-import type { BooleanRequest, EmptyRequest, StringArrayRequest, StringRequest } from "@shared/proto/dietcode/common"
+import type { EmptyRequest, StringArrayRequest, StringRequest } from "@shared/proto/dietcode/common"
 import type {
 	CodexAccountMutationRequest,
 	ProjectTaskMoveRequest,
@@ -10,7 +10,7 @@ import type {
 	RawJsonRequest,
 } from "@shared/proto/dietcode/runtime"
 import { RuntimeJsonResponse } from "@shared/proto/dietcode/runtime"
-import { callRuntimeJson, makeStringArgRuntimeHandler, parseJsonObject } from "./helpers"
+import { callRuntimeJson, makeBooleanArgRuntimeHandler, makeStringArgRuntimeHandler, parseJsonObject } from "./helpers"
 
 const ALLOWED_CODEX_MUTATIONS = new Set([
 	"switch",
@@ -137,13 +137,7 @@ export async function mutateCodexAccount(
 	return callRuntimeJson(controller, request.action, params, context?.signal)
 }
 
-export async function setProjectHealing(
-	controller: IController,
-	request: BooleanRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(controller, "project.healing", { enabled: request.value }, context?.signal)
-}
+export const setProjectHealing = makeBooleanArgRuntimeHandler("project.healing", (enabled) => ({ enabled }))
 
 export async function clearProjectOutput(
 	controller: IController,

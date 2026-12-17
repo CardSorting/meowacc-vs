@@ -20,7 +20,23 @@ describe("ThinkingRow", () => {
 		expect(title).toBeInTheDocument()
 		expect(title).toHaveClass("animate-shimmer")
 		expect(screen.getByTestId("thinking-live-dot")).toBeInTheDocument()
+		expect(screen.getByTestId("thinking-stream-bar")).toBeInTheDocument()
 		expect(screen.getByText("Inspecting files...")).toBeInTheDocument()
+	})
+
+	it("applies soft top scroll-fade mask for multi-line live thinking streams", () => {
+		render(
+			<ThinkingRow
+				isExpanded={true}
+				isStreaming={true}
+				isVisible={true}
+				reasoningContent={"Line 1\nLine 2\nLine 3\nLine 4"}
+				showTitle={true}
+				title="Thinking..."
+			/>,
+		)
+
+		expect(screen.getByTestId("thinking-content")).toHaveClass("lumi-stream-fade-top")
 	})
 
 	it("allows user to collapse while streaming and shows latest thought preview", () => {
