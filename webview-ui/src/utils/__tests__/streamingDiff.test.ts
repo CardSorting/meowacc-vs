@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
 	compressDiffPreview,
 	compressParsedDiffLines,
+	computeBufferedPlaybackDurationMs,
 	computeIntraLineDiff,
 	computeIntraLineHighlights,
 	extractCodeDeclarations,
 	isUnifiedDiff,
+	nextBufferedRevealOffset,
 	nextTokenBoundary,
 	parseDiffSummary,
 	parseUnifiedDiffLines,
@@ -138,6 +140,33 @@ describe("streamingDiff engine", () => {
 		const partialDel = sliced[2]!
 		expect(partialDel.text).toBe("const limit = 1")
 		expect(partialDel.highlight).toEqual({ start: 14, length: 1 })
+	})
+
+	it("computes bounded human-readable buffered playback duration and pauses cleanly on newlines", () => {
+		expect(computeBufferedPlaybackDurationMs(0)).toBe(0)
+		expect(computeBufferedPlaybackDurationMs(40)).toBeGreaterThanOrEqual(950)
+		expect(computeBufferedPlaybackDurationMs(5000)).toBe(3200)
+
+		const sample = "const a = 1\nconst b = 2\n"
+		// Mid-line budget stops cleanly on a token delimiter without splitting identifiers
+		const midLineStop = nextBufferedRevealOffset(sample, 0, sample.length, 300)
+		expect(midLineStop).toBeGreaterThan(0)
+		expect(midLineStop).toBeLessThan(sample.indexOf("\n"))
+		// Larger frame budget that spans past the first line still pauses cleanly on the first newline
+		const firstLineStop = nextBufferedRevealOffset(sample, 0, sample.length, 650)
+		expect(sample.slice(0, firstLineStop)).toBe("const a = 1\n")
+		const secondLineStop = nextBufferedRevealOffset(sample, firstLineStop, sample.length, 650)
+		expect(sample.slice(firstLineStop, secondLineStop)).toBe("const b = 2\n")
+	})
+
+	it("tracks completed rows in StreamingDiffRevealTracker and supports resetRow", () => {
+		streamingDiffRevealTracker.clear()
+		expect(streamingDiffRevealTracker.hasCompleted("row-alpha")).toBe(false)
+		streamingDiffRevealTracker.markCompleted("row-alpha")
+		expect(streamingDiffRevealTracker.hasCompleted("row-alpha")).toBe(true)
+		streamingDiffRevealTracker.resetRow("row-alpha")
+		expect(streamingDiffRevealTracker.hasCompleted("row-alpha")).toBe(false)
+		streamingDiffRevealTracker.clear()
 	})
 
 	it("evicts only the oldest entry on LRU overflow in StreamingDiffRevealTracker", () => {

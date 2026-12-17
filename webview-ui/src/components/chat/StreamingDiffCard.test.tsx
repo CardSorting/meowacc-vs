@@ -1,5 +1,5 @@
 /** [LAYER: UI] */
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { FileServiceClient } from "@/services/grpc-client"
 import { streamingDiffRevealTracker } from "@/utils/streamingDiff"
@@ -218,5 +218,134 @@ describe("StreamingDiffCard", () => {
 		expect(screen.getByTestId("streaming-diff-applied-badge")).toHaveTextContent("Applied")
 		expect(screen.getByTestId("streaming-diff-card")).toHaveAttribute("data-settled", "true")
 		expect(screen.queryByTestId("streaming-diff-live-dot")).not.toBeInTheDocument()
+	})
+
+	it("buffers freshly completed diffs for simulated real-time playback, advances via rAF, and supports Skip/Replay/remount idempotency", () => {
+		const rafCallbacks = new Map<number, FrameRequestCallback>()
+		let nextRafId = 1
+		let fakeNow = 1000
+		const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+			const id = nextRafId++
+			rafCallbacks.set(id, cb)
+			return id
+		})
+		const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+			rafCallbacks.delete(id)
+		})
+		const perfSpy = vi.spyOn(performance, "now").mockImplementation(() => fakeNow)
+
+		const flushFrame = (deltaMs: number) => {
+			fakeNow += deltaMs
+			const pending = Array.from(rafCallbacks.entries())
+			rafCallbacks.clear()
+			for (const [, cb] of pending) {
+				cb(fakeNow)
+			}
+		}
+
+		try {
+			const { unmount } = render(
+				<StreamingDiffCard
+					diffText={MULTI_CHANGE_DIFF}
+					filePath="src/worker.ts"
+					isFreshArrival
+					isLive={false}
+					reduceMotion={false}
+					rowId="test-buffered-fresh"
+				/>,
+			)
+
+			// Immediately buffered rather than snapping to static view
+			expect(screen.getByTestId("streaming-diff-card")).toHaveAttribute("data-animating", "true")
+			expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("STREAMING CHANGES")
+			expect(screen.getByTestId("streaming-diff-cadence")).toBeInTheDocument()
+			expect(screen.getByTestId("streaming-diff-progress")).toBeInTheDocument()
+			expect(screen.getByTestId("streaming-diff-pct")).toHaveTextContent("0%")
+			expect(screen.getByTestId("streaming-diff-skip-btn")).toBeInTheDocument()
+
+			// Step a few deterministic rAF frames and confirm progressive reveal
+			act(() => {
+				flushFrame(100)
+			})
+			const midPct = Number.parseInt(screen.getByTestId("streaming-diff-pct").textContent ?? "0", 10)
+			expect(midPct).toBeGreaterThan(0)
+			expect(midPct).toBeLessThan(100)
+
+			// Drain remaining buffer via rAF until settled
+			act(() => {
+				for (let step = 0; step < 40 && rafCallbacks.size > 0; step++) {
+					flushFrame(120)
+				}
+			})
+			expect(screen.getByTestId("streaming-diff-card")).not.toHaveAttribute("data-animating")
+			expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("BRIEF DIFF")
+			expect(screen.getByTestId("streaming-diff-applied-badge")).toHaveTextContent("Applied")
+			expect(screen.getByTestId("streaming-diff-replay-btn")).toBeInTheDocument()
+
+			// Remounting the same rowId must NOT re-animate already-watched diffs
+			unmount()
+			render(
+				<StreamingDiffCard
+					diffText={MULTI_CHANGE_DIFF}
+					filePath="src/worker.ts"
+					isFreshArrival
+					isLive={false}
+					reduceMotion={false}
+					rowId="test-buffered-fresh"
+				/>,
+			)
+			expect(screen.getByTestId("streaming-diff-card")).not.toHaveAttribute("data-animating")
+			expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("BRIEF DIFF")
+
+			// Replay restarts buffered playback, and Skip reveals immediately
+			fireEvent.click(screen.getByTestId("streaming-diff-replay-btn"))
+			expect(screen.getByTestId("streaming-diff-card")).toHaveAttribute("data-animating", "true")
+			expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("STREAMING CHANGES")
+
+			fireEvent.click(screen.getByTestId("streaming-diff-skip-btn"))
+			expect(screen.getByTestId("streaming-diff-card")).not.toHaveAttribute("data-animating")
+			expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("BRIEF DIFF")
+			expect(screen.getByTestId("streaming-diff-applied-badge")).toHaveTextContent("Applied")
+		} finally {
+			rafSpy.mockRestore()
+			cancelSpy.mockRestore()
+			perfSpy.mockRestore()
+		}
+	})
+
+	it("continues buffered animation smoothly when a live diff completes before playback finishes (including empty placeholder arrival)", () => {
+		const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1)
+		const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined)
+		try {
+			const { rerender } = render(
+				<StreamingDiffCard
+					diffText=""
+					filePath="src/fast.ts"
+					isFreshArrival
+					isLive
+					reduceMotion={false}
+					rowId="test-fast-complete"
+				/>,
+			)
+
+			// Backend completes in 5ms with the full diff payload in one shot
+			rerender(
+				<StreamingDiffCard
+					diffText={MULTI_CHANGE_DIFF}
+					filePath="src/fast.ts"
+					isFreshArrival
+					isLive={false}
+					reduceMotion={false}
+					rowId="test-fast-complete"
+				/>,
+			)
+
+			expect(screen.getByTestId("streaming-diff-card")).toHaveAttribute("data-animating", "true")
+			expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("STREAMING CHANGES")
+			expect(screen.getByTestId("streaming-diff-skip-btn")).toBeInTheDocument()
+		} finally {
+			rafSpy.mockRestore()
+			cancelSpy.mockRestore()
+		}
 	})
 })

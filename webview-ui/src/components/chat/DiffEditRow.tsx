@@ -1,11 +1,13 @@
 /** [LAYER: UI] */
 import { StringRequest } from "@shared/proto/dietcode/common"
-import { Check, Copy, FilePlus, FileText, FileX, SquareArrowOutUpRightIcon } from "lucide-react"
+import { Check, Copy, FastForward, FilePlus, FileText, FileX, RotateCcw, SquareArrowOutUpRightIcon } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
 import { computeIntraLineHighlights, type IntraLineRange } from "@/utils/intraLineDiff"
+import { prefersReducedMotion } from "@/utils/motion"
 import { isUnifiedDiff } from "@/utils/streamingDiff"
+import { useBufferedDiffPlayback } from "./useBufferedDiffPlayback"
 
 interface Patch {
 	action: string
@@ -35,11 +37,13 @@ const ACTION_STYLES = {
 interface DiffEditRowProps {
 	patch: string
 	path: string
+	rowId?: string
 	isLoading?: boolean
+	isFreshArrival?: boolean
 	startLineNumbers?: number[]
 }
 
-export const DiffEditRow = memo<DiffEditRowProps>(({ patch, path, isLoading, startLineNumbers }) => {
+export const DiffEditRow = memo<DiffEditRowProps>(({ patch, path, rowId, isLoading, isFreshArrival = false, startLineNumbers }) => {
 	const { parsedFiles, isStreaming } = useMemo(() => {
 		const parsed = parsePatch(patch, path)
 		return {
@@ -57,8 +61,10 @@ export const DiffEditRow = memo<DiffEditRowProps>(({ patch, path, isLoading, sta
 			{parsedFiles.map((file, index) => (
 				<FileBlock
 					file={file}
+					isFreshArrival={isFreshArrival}
 					isStreaming={isStreaming}
 					key={`${file.path}-${index}`}
+					rowKey={`${rowId ?? file.path}-${index}`}
 					startLineNumber={startLineNumbers?.[index]}
 				/>
 			))}
@@ -105,19 +111,55 @@ function computePatchIntraLineMap(lines: string[]): Map<number, IntraLineRange[]
 	return map
 }
 
-const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: number }>(
-	({ file, isStreaming, startLineNumber }) => {
+const FileBlock = memo<{
+	file: Patch
+	isStreaming: boolean
+	isFreshArrival: boolean
+	rowKey: string
+	startLineNumber?: number
+}>(
+	({ file, isStreaming, isFreshArrival, rowKey, startLineNumber }) => {
 		const [isExpanded, setIsExpanded] = useState(true)
 		const [followingOutput, setFollowingOutput] = useState(true)
 		const [copied, setCopied] = useState(false)
 		const scrollContainerRef = useRef<HTMLDivElement>(null)
 		const isProgrammaticScrollRef = useRef(false)
 		const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+		const reduceMotion = prefersReducedMotion()
 
-		// Auto-scroll to bottom during streaming as new lines arrive
+		const targetRevealText = useMemo(() => file.lines.join("\n"), [file.lines])
+		const { revealedLen, isAnimating, justSettled, skipPlayback, replayPlayback } = useBufferedDiffPlayback({
+			rowId: `diff-edit-${rowKey}`,
+			targetRevealText,
+			isLive: isStreaming,
+			isFreshArrival,
+			reduceMotion,
+			paused: !followingOutput,
+		})
+		const isActiveStream = isStreaming || isAnimating
+
+		const visibleLines = useMemo(() => {
+			if (!isAnimating) return file.lines
+			let remaining = revealedLen
+			const out: string[] = []
+			for (const line of file.lines) {
+				if (remaining <= 0) break
+				if (remaining >= line.length + 1) {
+					out.push(line)
+					remaining -= line.length + 1
+				} else {
+					const prefixLen = line.startsWith("+ ") || line.startsWith("- ") ? 2 : line.startsWith("+") || line.startsWith("-") ? 1 : 0
+					out.push(line.slice(0, Math.max(prefixLen, remaining)))
+					break
+				}
+			}
+			return out
+		}, [file.lines, isAnimating, revealedLen])
+
+		// Auto-scroll to bottom during live or buffered streaming as new lines land
 		useEffect(() => {
 			const container = scrollContainerRef.current
-			if (!isExpanded || !isStreaming || !followingOutput || !container) {
+			if (!isExpanded || !isActiveStream || !followingOutput || !container) {
 				return
 			}
 
@@ -128,7 +170,7 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 				isProgrammaticScrollRef.current = false
 			})
 			return () => cancelAnimationFrame(frame)
-		}, [file.lines.length, followingOutput, isExpanded, isStreaming])
+		}, [visibleLines.length, followingOutput, isExpanded, isActiveStream])
 
 		useEffect(() => {
 			return () => {
@@ -216,12 +258,16 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 			<div
 				className={cn(
 					"bg-code rounded-md border overflow-hidden transition-colors duration-200",
-					isStreaming ? "border-lumi-cyan/50" : "border-editor-group-border",
+					isActiveStream
+						? "border-lumi-cyan/50"
+						: justSettled
+							? "border-emerald-500/45 lumi-card-settle"
+							: "border-editor-group-border",
 				)}>
 				<div
 					className={cn(
 						"w-full flex items-center gap-2 px-2.5 py-2 transition-colors justify-between cursor-pointer",
-						isStreaming ? "bg-lumi-cyan/[0.06]" : "bg-code",
+						isActiveStream ? "bg-lumi-cyan/[0.06]" : "bg-code",
 					)}
 					onClick={() => setIsExpanded((prev) => !prev)}
 					onKeyDown={(e) => {
@@ -233,11 +279,12 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 					role="button"
 					tabIndex={0}>
 					<div className="flex items-center gap-2 flex-1 min-w-0">
-						{isStreaming && (
-							<span
-								aria-label="Streaming edit"
-								className="inline-block size-2 rounded-full bg-emerald-400 animate-pulse motion-reduce:animate-none shrink-0"
-							/>
+						{isActiveStream && (
+							<span aria-hidden className="lumi-cadence-bars shrink-0">
+								<span className="lumi-cadence-bar bg-emerald-500 dark:bg-emerald-400" />
+								<span className="lumi-cadence-bar bg-emerald-500 dark:bg-emerald-400" />
+								<span className="lumi-cadence-bar bg-emerald-500 dark:bg-emerald-400" />
+							</span>
 						)}
 						<ActionIcon className={cn("size-4 shrink-0", actionStyle.iconClass)} />
 						<button
@@ -249,12 +296,39 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 						</button>
 					</div>
 					<div className="flex items-center gap-1.5 shrink-0">
-						{isStreaming && !followingOutput && (
+						{isActiveStream && !followingOutput && (
 							<button
-								className="rounded border border-lumi-cyan/45 bg-lumi-cyan/15 px-1.5 py-0.5 text-[10px] text-lumi-cyan hover:bg-lumi-cyan/25 cursor-pointer"
+								className="rounded border border-lumi/45 dark:border-lumi-cyan/45 bg-lumi/15 dark:bg-lumi-cyan/15 px-1.5 py-0.5 text-[10px] text-lumi dark:text-lumi-cyan hover:bg-lumi/25 dark:hover:bg-lumi-cyan/25 cursor-pointer"
 								onClick={handleFollowResume}
 								type="button">
 								Follow
+							</button>
+						)}
+						{isAnimating && (
+							<button
+								aria-label="Skip diff animation"
+								className="inline-flex items-center gap-0.5 rounded border border-lumi/40 dark:border-lumi-cyan/40 bg-lumi/10 dark:bg-lumi-cyan/10 px-1.5 py-0.5 text-[10px] text-lumi dark:text-lumi-cyan cursor-pointer"
+								onClick={(e) => {
+									e.stopPropagation()
+									skipPlayback()
+								}}
+								type="button">
+								<FastForward className="size-2.5" />
+								<span>Skip</span>
+							</button>
+						)}
+						{!isActiveStream && !reduceMotion && file.lines.length > 0 && (
+							<button
+								aria-label="Replay diff stream"
+								className="p-1 bg-transparent border-0 hover:bg-description/20 rounded-xs transition-colors cursor-pointer text-description hover:text-foreground"
+								onClick={(e) => {
+									e.stopPropagation()
+									setFollowingOutput(true)
+									replayPlayback()
+								}}
+								title="Replay simulated diff stream"
+								type="button">
+								<RotateCcw className="size-3" />
 							</button>
 						)}
 						<DiffStats additions={file.additions} deletions={file.deletions} />
@@ -277,19 +351,29 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 					</div>
 				</div>
 
-				{isStreaming && <div aria-hidden className="lumi-stream-bar" />}
+				{isActiveStream &&
+					(isAnimating && targetRevealText.length > 0 ? (
+						<div aria-hidden className="h-[1.5px] w-full bg-border/20 overflow-hidden motion-reduce:hidden">
+							<div
+								className="h-full w-full bg-lumi dark:bg-lumi-cyan origin-left transition-transform duration-75"
+								style={{ transform: `scaleX(${Math.max(0.04, Math.min(1, revealedLen / targetRevealText.length))})` }}
+							/>
+						</div>
+					) : (
+						<div aria-hidden className="lumi-stream-bar" />
+					))}
 				{isExpanded && (
 					<div
 						className="lumi-thin-scroll border-t border-code-block-background max-h-80 overflow-y-auto overflow-x-auto"
 						onScroll={handleScroll}
 						ref={scrollContainerRef}>
 						<div className="font-mono text-xs w-max min-w-full">
-							{file.lines.map((line, index) => (
+							{visibleLines.map((line, index) => (
 								<DiffLine
 									highlights={intraLineMap.get(index)}
-									isStreaming={isStreaming}
-									isWriteHead={isStreaming && index === file.lines.length - 1}
-									key={`${index}-${line.slice(0, 20)}`}
+									isStreaming={isActiveStream}
+									isWriteHead={isActiveStream && index === visibleLines.length - 1}
+									key={index}
 									line={line}
 									lineNumber={lineNumbers?.[index]}
 								/>
@@ -302,6 +386,8 @@ const FileBlock = memo<{ file: Patch; isStreaming: boolean; startLineNumber?: nu
 	},
 	(prev, next) =>
 		prev.isStreaming === next.isStreaming &&
+		prev.isFreshArrival === next.isFreshArrival &&
+		prev.rowKey === next.rowKey &&
 		prev.startLineNumber === next.startLineNumber &&
 		prev.file.path === next.file.path &&
 		prev.file.action === next.file.action &&

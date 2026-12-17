@@ -2,6 +2,7 @@
 import { ArrowDown, ChevronRightIcon } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
+import { prefersReducedMotion } from "@/utils/motion"
 
 interface ThinkingRowProps {
 	showTitle: boolean
@@ -51,6 +52,53 @@ export const ThinkingRow = memo(
 		const [collapsedWhileStreaming, setCollapsedWhileStreaming] = useState(false)
 		const streamStartRef = useRef<number | null>(null)
 		const [elapsedMs, setElapsedMs] = useState<number>(0)
+		const fullReasoning = reasoningContent ?? ""
+		const [visibleReasoningLen, setVisibleReasoningLen] = useState(() => fullReasoning.length)
+		const visibleLenRef = useRef(fullReasoning.length)
+
+		// Smoothly glide across large burst reasoning chunks while live (single continuous rAF loop)
+		useEffect(() => {
+			if (!isStreaming || prefersReducedMotion()) {
+				visibleLenRef.current = fullReasoning.length
+				setVisibleReasoningLen(fullReasoning.length)
+				return
+			}
+			const start = visibleLenRef.current
+			if (fullReasoning.length <= start) {
+				visibleLenRef.current = fullReasoning.length
+				setVisibleReasoningLen(fullReasoning.length)
+				return
+			}
+			if (
+				fullReasoning.length - start < 28 ||
+				typeof window === "undefined" ||
+				typeof window.requestAnimationFrame !== "function"
+			) {
+				visibleLenRef.current = fullReasoning.length
+				setVisibleReasoningLen(fullReasoning.length)
+				return
+			}
+			let rafId = 0
+			let current = start
+			let lastTick = performance.now()
+			const tick = (now: number) => {
+				const elapsed = now - lastTick
+				if (elapsed >= 24) {
+					const remaining = fullReasoning.length - current
+					const step = Math.max(8, Math.min(remaining, Math.ceil(remaining / 6)))
+					current = Math.min(fullReasoning.length, current + step)
+					visibleLenRef.current = current
+					lastTick = now
+					setVisibleReasoningLen(current)
+					if (current >= fullReasoning.length) return
+				}
+				rafId = window.requestAnimationFrame(tick)
+			}
+			rafId = window.requestAnimationFrame(tick)
+			return () => window.cancelAnimationFrame(rafId)
+		}, [fullReasoning, isStreaming])
+
+		const displayedReasoning = isStreaming ? fullReasoning.slice(0, visibleReasoningLen) : fullReasoning
 
 		// Reset local streaming collapse override once streaming settles
 		useEffect(() => {
@@ -89,7 +137,7 @@ export const ThinkingRow = memo(
 			if (el && isVisible && effectiveExpanded && followingLive) {
 				el.scrollTop = el.scrollHeight
 			}
-		}, [followingLive, isVisible, effectiveExpanded, reasoningContent])
+		}, [followingLive, isVisible, effectiveExpanded, displayedReasoning])
 
 		const handleScroll = useCallback(() => {
 			const el = scrollRef.current
@@ -192,12 +240,12 @@ export const ThinkingRow = memo(
 						<div
 							className={cn(
 								"lumi-thin-scroll max-h-[168px] overflow-y-auto px-2.5 py-2 text-description leading-relaxed whitespace-pre-wrap break-words text-[12px]",
-								isStreaming && followingLive && reasoningContent.split("\n").length >= 4 && "lumi-stream-fade-top",
+								isStreaming && followingLive && displayedReasoning.split("\n").length >= 4 && "lumi-stream-fade-top",
 							)}
 							data-testid="thinking-content"
 							onScroll={handleScroll}
 							ref={scrollRef}>
-							{reasoningContent}
+							{displayedReasoning}
 							{isStreaming && (
 								<span
 									aria-hidden

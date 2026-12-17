@@ -54,6 +54,10 @@ export function ChatRowToolView({
 				/>
 			)
 
+			const isFreshArrival =
+				Boolean(message.partial) ||
+				(typeof message.ts === "number" && Number.isFinite(message.ts) && Math.abs(Date.now() - message.ts) < 15_000)
+
 			switch (tool.tool) {
 				case "editedExistingFile": {
 					const extTool = tool as DietCodeSayTool & {
@@ -88,6 +92,7 @@ export function ChatRowToolView({
 									diffText={extTool.diff ?? extTool.codePreview ?? ""}
 									filePath={tool.path}
 									isDraftStream={Boolean(extTool.isDraftStream)}
+									isFreshArrival={isFreshArrival}
 									isLive={Boolean(message.partial)}
 									limited={Boolean(extTool.previewLimited)}
 									linesAdded={extTool.linesAdded}
@@ -98,9 +103,11 @@ export function ChatRowToolView({
 								/>
 							) : backgroundEditEnabled && tool.path && tool.content ? (
 								<DiffEditRow
+									isFreshArrival={isFreshArrival}
 									isLoading={message.partial}
 									patch={tool.content}
 									path={tool.path}
+									rowId={`${message.ts}-${extTool.activityId ?? "edit"}`}
 									startLineNumbers={tool.startLineNumbers}
 								/>
 							) : (
@@ -165,6 +172,7 @@ export function ChatRowToolView({
 									diffText={extNewTool.diff ?? extNewTool.codePreview ?? ""}
 									filePath={tool.path}
 									isDraftStream={Boolean(extNewTool.isDraftStream)}
+									isFreshArrival={isFreshArrival}
 									isLive={Boolean(message.partial)}
 									limited={Boolean(extNewTool.previewLimited)}
 									linesAdded={extNewTool.linesAdded}
@@ -175,9 +183,11 @@ export function ChatRowToolView({
 								/>
 							) : backgroundEditEnabled && tool.path && tool.content ? (
 								<DiffEditRow
+									isFreshArrival={isFreshArrival}
 									isLoading={message.partial}
 									patch={tool.content}
 									path={tool.path}
+									rowId={`${message.ts}-${extNewTool.activityId ?? "create"}`}
 									startLineNumbers={tool.startLineNumbers}
 								/>
 							) : (

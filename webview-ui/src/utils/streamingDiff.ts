@@ -495,11 +495,55 @@ export function nextTokenBoundary(text: string, fromOffset: number, remaining: n
 }
 
 /**
- * Bounded LRU per-row reveal progress tracker (<= 200 entries) so re-renders during streaming
- * continue smoothly from the exact revealed cursor position without wiping active rows on overflow.
+ * Computes the adaptive simulated-stream reveal step for buffered diff playback so rapid
+ * completed diffs play out at a human-readable pace (1.0s..3.2s total) with a gentle beat
+ * on line breaks without ever slowing down backend execution.
+ */
+export function computeBufferedPlaybackDurationMs(totalChars: number): number {
+	if (totalChars <= 0) return 0
+	return Math.max(950, Math.min(3200, Math.round(850 + totalChars * 5.5)))
+}
+
+export function nextBufferedRevealOffset(
+	text: string,
+	fromOffset: number,
+	totalChars: number,
+	elapsedMs: number,
+): number {
+	if (fromOffset >= text.length || totalChars <= 0) return text.length
+	const durationMs = computeBufferedPlaybackDurationMs(totalChars)
+	const targetChars = Math.max(1, Math.round((totalChars * elapsedMs) / durationMs))
+	let idx = fromOffset
+	let advanced = 0
+	while (idx < text.length && advanced < targetChars) {
+		const ch = text[idx]!
+		idx += 1
+		advanced += 1
+		// Pause cleanly at newline boundaries after at least 1 char so each changed line lands visibly
+		if (ch === "\n") {
+			return idx
+		}
+		if (advanced >= 2 && TOKEN_BREAK_CHARS.has(ch) && advanced >= targetChars - 2) {
+			return idx
+		}
+	}
+	// Snap gently to the next nearby token boundary (at most +6 chars) to avoid splitting identifiers mid-word
+	let snap = 0
+	while (idx < text.length && snap < 6 && !TOKEN_BREAK_CHARS.has(text[idx]!)) {
+		idx += 1
+		snap += 1
+	}
+	return idx
+}
+
+/**
+ * Bounded LRU per-row reveal progress & completion tracker (<= 200 entries) so re-renders
+ * during buffered playback continue smoothly from the exact cursor position and already-watched
+ * diffs never re-animate on virtualized list remounts.
  */
 class StreamingDiffRevealTracker {
 	private readonly revealedByRow = new Map<string, number>()
+	private readonly completedRows = new Set<string>()
 
 	public get(rowId: string): number | undefined {
 		const value = this.revealedByRow.get(rowId)
@@ -517,13 +561,32 @@ class StreamingDiffRevealTracker {
 			const oldestKey = this.revealedByRow.keys().next().value
 			if (oldestKey !== undefined) {
 				this.revealedByRow.delete(oldestKey)
+				this.completedRows.delete(oldestKey)
 			}
 		}
 		this.revealedByRow.set(rowId, count)
 	}
 
+	public hasCompleted(rowId: string): boolean {
+		return this.completedRows.has(rowId)
+	}
+
+	public markCompleted(rowId: string): void {
+		if (this.completedRows.size >= MAX_REVEAL_TRACKER_ENTRIES && !this.completedRows.has(rowId)) {
+			const oldest = this.completedRows.values().next().value
+			if (oldest !== undefined) this.completedRows.delete(oldest)
+		}
+		this.completedRows.add(rowId)
+	}
+
+	public resetRow(rowId: string): void {
+		this.revealedByRow.delete(rowId)
+		this.completedRows.delete(rowId)
+	}
+
 	public clear(): void {
 		this.revealedByRow.clear()
+		this.completedRows.clear()
 	}
 }
 

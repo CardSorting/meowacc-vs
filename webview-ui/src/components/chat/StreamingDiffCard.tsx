@@ -5,9 +5,11 @@ import {
 	ChevronDown,
 	ChevronUp,
 	Copy,
+	FastForward,
 	Filter,
 	Maximize2,
 	Minimize2,
+	RotateCcw,
 	SquareArrowOutUpRightIcon,
 	WrapText,
 } from "lucide-react"
@@ -17,12 +19,10 @@ import { FileServiceClient } from "@/services/grpc-client"
 import { prefersReducedMotion } from "@/utils/motion"
 import {
 	compressParsedDiffLines,
-	nextTokenBoundary,
 	type ParsedUnifiedDiffLine,
 	parseDiffSummary,
 	parseUnifiedDiffLines,
 	sliceParsedDiffLines,
-	streamingDiffRevealTracker,
 } from "@/utils/streamingDiff"
 import {
 	ChangeProportionBar,
@@ -34,12 +34,14 @@ import {
 	type TouchedSymbolItem,
 	TouchedSymbolsBar,
 } from "./StreamingDiffRows"
+import { useBufferedDiffPlayback } from "./useBufferedDiffPlayback"
 
 interface StreamingDiffCardProps {
 	rowId: string
 	diffText: string
 	filePath?: string
 	isLive?: boolean
+	isFreshArrival?: boolean
 	isDraftStream?: boolean
 	previewKind?: "diff" | "code" | "draft" | "output" | "command"
 	linesAdded?: number
@@ -52,7 +54,6 @@ interface StreamingDiffCardProps {
 }
 
 const BRIEF_MAX_CHANGED_LINES = 8
-const REVEAL_STEP_INTERVAL_MS = 20
 
 export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 	({
@@ -60,6 +61,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		diffText,
 		filePath,
 		isLive = false,
+		isFreshArrival = false,
 		isDraftStream = false,
 		previewKind = "diff",
 		linesAdded,
@@ -78,31 +80,15 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		const [followingOutput, setFollowingOutput] = useState(true)
 		const [activeHunkIdx, setActiveHunkIdx] = useState(0)
 		const [collapsedHunks, setCollapsedHunks] = useState<Record<number, boolean>>({})
-		const [justSettled, setJustSettled] = useState(false)
-		const wasLiveRef = useRef(isLive)
 		const scrollRef = useRef<HTMLDivElement>(null)
 		const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-		const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-		// Highlight the live -> completed transition with a brief single-shot settle pulse
-		useEffect(() => {
-			if (wasLiveRef.current && !isLive) {
-				setJustSettled(true)
-				if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
-				settleTimerRef.current = setTimeout(() => {
-					setJustSettled(false)
-					settleTimerRef.current = null
-				}, 1800)
-			}
-			wasLiveRef.current = isLive
-		}, [isLive])
 
 		const summary = useMemo(() => parseDiffSummary(diffText), [diffText])
-		const addedCount = linesAdded ?? summary.added
-		const removedCount = linesRemoved ?? summary.removed
+		const totalAddedCount = linesAdded ?? summary.added
+		const totalRemovedCount = linesRemoved ?? summary.removed
 		const displayPath = filePath || summary.files[0] || "Workspace edit"
 		const isMultiFile = summary.files.length > 1
-		const shouldAnimate = isLive && !(reduceMotion ?? prefersReducedMotion())
+		const effectiveReduceMotion = reduceMotion ?? prefersReducedMotion()
 
 		// Parse full diff ONCE per diffText update — zero re-parsing or LCS recomputation on animation frames
 		const fullParsedLines = useMemo<ParsedUnifiedDiffLine[]>(
@@ -187,79 +173,55 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		)
 		const totalRevealChars = targetRevealText.length
 
-		const [revealedLen, setRevealedLen] = useState<number>(() => {
-			if (!shouldAnimate) return totalRevealChars
-			const prev = streamingDiffRevealTracker.get(rowId) ?? 0
-			return Math.max(0, Math.min(prev, totalRevealChars))
+		const {
+			revealedLen,
+			isAnimating,
+			isBufferedReplay,
+			justSettled,
+			progressPct,
+			skipPlayback,
+			replayPlayback,
+		} = useBufferedDiffPlayback({
+			rowId,
+			targetRevealText,
+			isLive,
+			isFreshArrival,
+			reduceMotion: effectiveReduceMotion,
+			paused: holdingSelection || !followingOutput,
 		})
 
-		useEffect(() => {
-			if (!shouldAnimate) {
-				setRevealedLen(totalRevealChars)
-				streamingDiffRevealTracker.record(rowId, totalRevealChars)
-				return
-			}
-			if (holdingSelection || !followingOutput) {
-				return
-			}
-			const prev = streamingDiffRevealTracker.get(rowId) ?? 0
-			let current = Math.max(0, Math.min(prev, totalRevealChars))
-			if (current >= totalRevealChars) {
-				setRevealedLen(totalRevealChars)
-				return
-			}
-
-			const stepOnce = () => {
-				current = nextTokenBoundary(targetRevealText, current, totalRevealChars - current)
-				streamingDiffRevealTracker.record(rowId, current)
-				setRevealedLen(current)
-				return current < totalRevealChars
-			}
-
-			if (!stepOnce()) return
-
-			if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
-				const timer = setInterval(() => {
-					if (!stepOnce()) clearInterval(timer)
-				}, REVEAL_STEP_INTERVAL_MS)
-				return () => clearInterval(timer)
-			}
-
-			let rafId = 0
-			let lastTick = performance.now()
-			const tick = (now: number) => {
-				const elapsed = now - lastTick
-				if (elapsed >= REVEAL_STEP_INTERVAL_MS) {
-					const steps = Math.min(4, Math.max(1, Math.floor(elapsed / REVEAL_STEP_INTERVAL_MS)))
-					lastTick = now
-					for (let s = 0; s < steps; s++) {
-						if (!stepOnce()) return
-					}
-				}
-				rafId = window.requestAnimationFrame(tick)
-			}
-			rafId = window.requestAnimationFrame(tick)
-			return () => window.cancelAnimationFrame(rafId)
-		}, [followingOutput, holdingSelection, rowId, shouldAnimate, targetRevealText, totalRevealChars])
+		const isActiveStream = isLive || isAnimating
 
 		useEffect(() => {
 			const el = scrollRef.current
-			if (!el || !isLive || !followingOutput || holdingSelection) return
+			if (!el || !isActiveStream || !followingOutput || holdingSelection) return
 			el.scrollTop = el.scrollHeight
-		}, [followingOutput, holdingSelection, isLive, revealedLen])
+		}, [followingOutput, holdingSelection, isActiveStream, revealedLen])
 
 		useEffect(() => {
 			return () => {
 				if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
-				if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
 			}
 		}, [])
 
-		const hasMoreToReveal = shouldAnimate && revealedLen < totalRevealChars
 		const displayedLines = useMemo(
-			() => (hasMoreToReveal ? sliceParsedDiffLines(targetLines, revealedLen) : targetLines),
-			[hasMoreToReveal, revealedLen, targetLines],
+			() => (isAnimating ? sliceParsedDiffLines(targetLines, revealedLen) : targetLines),
+			[isAnimating, revealedLen, targetLines],
 		)
+
+		// Live ticking +/- counters while buffered playback streams lines in
+		const { visibleAdded, visibleRemoved } = useMemo(() => {
+			if (!isAnimating || previewKind !== "diff") {
+				return { visibleAdded: totalAddedCount, visibleRemoved: totalRemovedCount }
+			}
+			let added = 0
+			let removed = 0
+			for (const line of displayedLines) {
+				if (line.kind === "add") added += 1
+				else if (line.kind === "del") removed += 1
+			}
+			return { visibleAdded: added, visibleRemoved: removed }
+		}, [displayedLines, isAnimating, previewKind, totalAddedCount, totalRemovedCount])
 
 		const hasLineNumbers = useMemo(
 			() => displayedLines.some((line) => line.oldLine !== undefined || line.newLine !== undefined),
@@ -268,7 +230,6 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 
 		const totalHunkCount = useMemo(() => fullParsedLines.filter((l) => l.kind === "hunk").length, [fullParsedLines])
 
-		// Precompute line counts per hunk so collapsed hunks display exact folded line counts
 		const hunkLineCounts = useMemo(() => {
 			const counts = new Map<number, number>()
 			let currentHunk = -1
@@ -315,12 +276,12 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 						targetEl.scrollIntoView({ block: "nearest", behavior: "smooth" })
 					}
 				})
-				if (isLive) {
+				if (isActiveStream) {
 					setFollowingOutput(false)
 					onInspect?.()
 				}
 			},
-			[expanded, isLive, onInspect],
+			[expanded, isActiveStream, onInspect],
 		)
 
 		const handleJumpHunk = useCallback(
@@ -350,17 +311,17 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 						}
 					}
 				})
-				if (isLive) {
+				if (isActiveStream) {
 					setFollowingOutput(false)
 					onInspect?.()
 				}
 			},
-			[expanded, isLive, onInspect],
+			[expanded, isActiveStream, onInspect],
 		)
 
 		const handleScroll = useCallback(() => {
 			const el = scrollRef.current
-			if (!el || !isLive) return
+			if (!el || !isActiveStream) return
 			const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 10
 			if (!atEnd && followingOutput) {
 				setFollowingOutput(false)
@@ -368,7 +329,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			} else if (atEnd && !followingOutput && !holdingSelection) {
 				setFollowingOutput(true)
 			}
-		}, [followingOutput, holdingSelection, isLive, onInspect])
+		}, [followingOutput, holdingSelection, isActiveStream, onInspect])
 
 		const handleSelectionChange = useCallback(() => {
 			if (typeof window === "undefined") return
@@ -387,6 +348,12 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			const el = scrollRef.current
 			if (el) el.scrollTop = el.scrollHeight
 		}, [])
+
+		const handleReplay = useCallback(() => {
+			setHoldingSelection(false)
+			setFollowingOutput(true)
+			replayPlayback()
+		}, [replayPlayback])
 
 		const handleCopy = useCallback(() => {
 			onInspect?.()
@@ -433,7 +400,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 
 		const statusBadge = holdingSelection
 			? "SELECTION HELD"
-			: !followingOutput && isLive
+			: !followingOutput && isActiveStream
 				? "READING EARLIER OUTPUT"
 				: isLive
 					? previewKind === "diff"
@@ -441,15 +408,19 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 						: previewKind === "draft"
 							? "LIVE PROVIDER DRAFT"
 							: "LIVE STREAMING CODE"
-					: previewKind === "diff"
-						? expanded
-							? "FULL DIFF"
-							: "BRIEF DIFF"
-						: previewKind === "draft"
-							? "PROVIDER DRAFT"
-							: "CODE PREVIEW"
+					: isBufferedReplay
+						? previewKind === "diff"
+							? "STREAMING CHANGES"
+							: "STREAMING PREVIEW"
+						: previewKind === "diff"
+							? expanded
+								? "FULL DIFF"
+								: "BRIEF DIFF"
+							: previewKind === "draft"
+								? "PROVIDER DRAFT"
+								: "CODE PREVIEW"
 
-		const showFollowBtn = isLive && (holdingSelection || !followingOutput)
+		const showFollowBtn = isActiveStream && (holdingSelection || !followingOutput)
 		const safeActiveHunk = totalHunkCount > 0 ? (activeHunkIdx % totalHunkCount) + 1 : 0
 
 		let renderedHunkCounter = 0
@@ -459,18 +430,19 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			<div
 				className={cn(
 					"rounded-md border overflow-hidden bg-code/95 text-xs transition-colors duration-200",
-					isLive
+					isActiveStream
 						? "border-lumi-cyan/50 shadow-[0_0_0_1px_rgba(107,181,201,0.12)]"
 						: justSettled
 							? "border-emerald-500/45 lumi-card-settle"
 							: "border-editor-group-border",
 				)}
+				data-animating={isAnimating ? "true" : undefined}
 				data-settled={justSettled ? "true" : undefined}
 				data-testid="streaming-diff-card">
 				<div
 					className={cn(
 						"flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-border/25",
-						isLive ? "bg-lumi-cyan/[0.06]" : "bg-background/45",
+						isActiveStream ? "bg-lumi-cyan/[0.06]" : "bg-background/45",
 					)}>
 					<div className="flex items-center gap-1.5 min-w-0">
 						{isLive && (
@@ -480,15 +452,29 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 								data-testid="streaming-diff-live-dot"
 							/>
 						)}
+						{isBufferedReplay && (
+							<span aria-hidden className="lumi-cadence-bars shrink-0" data-testid="streaming-diff-cadence">
+								<span className="lumi-cadence-bar bg-lumi dark:bg-lumi-cyan" />
+								<span className="lumi-cadence-bar bg-lumi dark:bg-lumi-cyan" />
+								<span className="lumi-cadence-bar bg-lumi dark:bg-lumi-cyan" />
+							</span>
+						)}
 						<span
 							className={cn(
 								"text-[10px] font-semibold tracking-wide shrink-0",
-								isLive ? "text-lumi dark:text-lumi-cyan" : "text-muted-foreground",
+								isActiveStream ? "text-lumi dark:text-lumi-cyan" : "text-muted-foreground",
 							)}
 							data-testid="streaming-diff-badge">
 							{statusBadge}
 						</span>
-						{justSettled && !isLive && (
+						{isBufferedReplay && (
+							<span
+								className="font-mono text-[9px] tabular-nums text-lumi/80 dark:text-lumi-cyan/80 shrink-0"
+								data-testid="streaming-diff-pct">
+								{progressPct}%
+							</span>
+						)}
+						{justSettled && !isActiveStream && (
 							<span
 								className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0 text-[9px] font-medium text-emerald-700 dark:text-emerald-300 shrink-0 lumi-phase-enter"
 								data-testid="streaming-diff-applied-badge">
@@ -511,17 +497,24 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 								+{summary.files.length - 1} files
 							</span>
 						)}
-						{previewKind === "diff" && (addedCount > 0 || removedCount > 0) && (
+						{previewKind === "diff" && (totalAddedCount > 0 || totalRemovedCount > 0) && (
 							<span
 								className="inline-flex items-center gap-1.5 font-mono text-[10px] tabular-nums shrink-0"
 								data-testid="streaming-diff-stats">
-								{addedCount > 0 && (
-									<span className="text-emerald-700 dark:text-emerald-400 font-semibold">+{addedCount}</span>
+								{(isAnimating ? visibleAdded : totalAddedCount) > 0 && (
+									<span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+										+{isAnimating ? visibleAdded : totalAddedCount}
+									</span>
 								)}
-								{removedCount > 0 && (
-									<span className="text-red-700 dark:text-red-400 font-semibold">-{removedCount}</span>
+								{(isAnimating ? visibleRemoved : totalRemovedCount) > 0 && (
+									<span className="text-red-700 dark:text-red-400 font-semibold">
+										-{isAnimating ? visibleRemoved : totalRemovedCount}
+									</span>
 								)}
-								<ChangeProportionBar added={addedCount} removed={removedCount} />
+								<ChangeProportionBar
+									added={isAnimating ? visibleAdded : totalAddedCount}
+									removed={isAnimating ? visibleRemoved : totalRemovedCount}
+								/>
 							</span>
 						)}
 						{(limited || isDraftStream) && (
@@ -538,6 +531,30 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 								onClick={handleFollowResume}
 								type="button">
 								Follow output
+							</button>
+						)}
+						{isAnimating && (
+							<button
+								aria-label="Skip diff animation"
+								className="inline-flex items-center gap-0.5 rounded border border-lumi/40 dark:border-lumi-cyan/40 bg-lumi/10 dark:bg-lumi-cyan/10 px-1.5 py-0.5 text-[10px] text-lumi dark:text-lumi-cyan hover:bg-lumi/20 dark:hover:bg-lumi-cyan/20 cursor-pointer transition-colors"
+								data-testid="streaming-diff-skip-btn"
+								onClick={skipPlayback}
+								title="Reveal full diff immediately"
+								type="button">
+								<FastForward className="size-2.5" />
+								<span>Skip</span>
+							</button>
+						)}
+						{!isActiveStream && !effectiveReduceMotion && totalRevealChars > 0 && (
+							<button
+								aria-label="Replay diff stream animation"
+								className="inline-flex items-center gap-0.5 rounded border border-border/40 bg-transparent px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
+								data-testid="streaming-diff-replay-btn"
+								onClick={handleReplay}
+								title="Replay simulated diff stream"
+								type="button">
+								<RotateCcw className="size-2.5" />
+								<span>Replay</span>
 							</button>
 						)}
 						{previewKind === "diff" && totalHunkCount >= 2 && (
@@ -635,8 +652,8 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 				<MultiFileJumpBar files={filePillStats} onJumpFile={handleJumpToFile} />
 				<TouchedSymbolsBar onJumpHunkIndex={handleJumpToHunkIndex} symbols={touchedSymbols} />
 
-				{isLive &&
-					(hasMoreToReveal && totalRevealChars > 0 ? (
+				{isActiveStream &&
+					(isAnimating && totalRevealChars > 0 ? (
 						<div aria-hidden className="h-[1.5px] w-full bg-border/20 overflow-hidden motion-reduce:hidden">
 							<div
 								className="h-full w-full bg-lumi dark:bg-lumi-cyan origin-left transition-transform duration-75"
@@ -713,7 +730,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 						}
 
 						const isWriteHead = Boolean(
-							isLive && index === lastCodeLineIndex && (hasMoreToReveal || totalRevealChars > 0),
+							isActiveStream && index === lastCodeLineIndex && (isAnimating || totalRevealChars > 0),
 						)
 
 						return (
@@ -721,7 +738,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 								displayPath={displayPath}
 								hasLineNumbers={hasLineNumbers}
 								index={index}
-								isLive={isLive}
+								isLive={isActiveStream}
 								isWriteHead={isWriteHead}
 								key={`${index}-${line.kind}`}
 								line={line}
