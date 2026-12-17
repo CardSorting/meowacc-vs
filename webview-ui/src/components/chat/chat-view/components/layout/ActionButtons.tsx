@@ -114,6 +114,11 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({ task, messages, ch
 
 	const opacity = canInteract || isStreaming ? 1 : 0.5
 
+	const showAllowSession =
+		primaryAction === "approve" &&
+		lastMessage?.type === "ask" &&
+		(lastMessage.ask === "command" || lastMessage.ask === "tool")
+
 	return (
 		<div className="flex flex-col px-3 gap-1.5 pb-1" style={{ opacity }}>
 			{promptLabel ? <p className="text-[11px] text-muted-foreground m-0 pt-1.5">{promptLabel}</p> : null}
@@ -124,6 +129,16 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({ task, messages, ch
 					disabled={!canInteract}
 					onClick={() => handleActionClick(primaryAction, inputValue, selectedImages, selectedFiles)}>
 					{primaryText}
+				</VSCodeButton>
+			)}
+			{showAllowSession && (
+				<VSCodeButton
+					appearance="secondary"
+					className="rounded-lg w-full"
+					data-testid="action-allow-session-btn"
+					disabled={!canInteract}
+					onClick={() => handleActionClick("approve", "allow_session")}>
+					Allow for session
 				</VSCodeButton>
 			)}
 			{secondaryText && secondaryAction && (

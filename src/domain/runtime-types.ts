@@ -61,6 +61,8 @@ interface RuntimeActivityMetadata {
 	files?: string[]
 	linesAdded?: number
 	linesRemoved?: number
+	exitCode?: number
+	command?: string
 }
 
 export interface RuntimeActivityPayload {
@@ -81,10 +83,12 @@ export interface RuntimeActivityPayload {
 	}
 }
 
-interface RuntimeApprovalPayload {
+export interface RuntimeApprovalPayload {
 	id?: string
+	approvalId?: string
 	operation?: string
 	tool: string
+	command?: string
 	args?: string
 	scope?: string
 	reason?: string

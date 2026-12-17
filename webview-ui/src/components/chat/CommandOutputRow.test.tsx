@@ -4,6 +4,7 @@ import type { CommandExecutionState, DietCodeMessage } from "@shared/ExtensionMe
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { FileServiceClient, TaskServiceClient } from "@/services/grpc-client"
+import { sanitizeTerminalOutput } from "@/utils/terminalOutput"
 import { CommandOutputContent, CommandOutputRow } from "./CommandOutputRow"
 
 vi.mock("@/services/grpc-client", () => ({
@@ -182,5 +183,33 @@ describe("terminal command presentation", () => {
 		expect(followBtn).toHaveTextContent("Follow output")
 		fireEvent.click(followBtn)
 		expect(screen.queryByTestId("command-follow-btn")).not.toBeInTheDocument()
+	})
+	it("shows Awaiting approval with reason detail instead of Not run for pending command approval asks", () => {
+		render(
+			row({
+				ts: 2,
+				type: "ask",
+				ask: "command",
+				text: "node scripts/check.mjs",
+				commandExecution: {
+					status: "not_started",
+					detail: "Shell command (node) requires approval in Accept Edits mode",
+				},
+			}),
+		)
+		expect(screen.getByRole("status")).toHaveTextContent("Awaiting approval")
+		expect(screen.getByText("Shell command (node) requires approval in Accept Edits mode")).toBeVisible()
+	})
+	it("sanitizes ANSI escape sequences, Windows CRLF, interactive carriage returns, and extreme outputs", () => {
+		const dirty = "\x1b]0;Window Title\x07\x1b[32mPASS\x1b[0m\r\nLoading 10%\rLoading 50%\rLoading 100%\r\nDone\x00"
+		expect(sanitizeTerminalOutput(dirty)).toBe("PASS\nLoading 100%\nDone")
+
+		const huge = "x".repeat(80 * 1024)
+		const bounded = sanitizeTerminalOutput(huge)
+		expect(bounded.length).toBeLessThan(65 * 1024)
+		expect(bounded).toContain("characters omitted from middle")
+
+		render(row(message({ status: "failed", exitCode: 137, signal: "SIGKILL" })))
+		expect(screen.getByRole("status")).toHaveTextContent("Failed · exit 137 (SIGKILL)")
 	})
 })

@@ -1,6 +1,7 @@
 /** [LAYER: CORE] */
 import {
 	createUserTaskMessage,
+	extractPendingApprovalId,
 	extractReceiptMetrics,
 	translateActivityToMessage,
 	translateApprovalToMessage,
@@ -221,5 +222,66 @@ describe("eventTranslator", () => {
 			reason: "Ask posture requires confirmation",
 			choices: ["allow_once", "allow_session", "deny"],
 		})
+	})
+
+	it("populates structured commandExecution for completed, failed, cancelled, and approval command messages", () => {
+		const okCmd = translateActivityToMessage({
+			activityId: "cmd_ok",
+			phase: "acting",
+			status: "completed",
+			message: "run_command (ok, 1200ms)",
+			detail: "All 35 tests passed",
+			timestamp: 13000,
+			metadata: { operation: "command", itemType: "run_command" },
+		})
+		expect(okCmd.commandExecution).toEqual({ status: "completed", exitCode: 0 })
+
+		const failCmd = translateActivityToMessage({
+			activityId: "cmd_fail",
+			phase: "acting",
+			status: "failed",
+			message: "node build.js",
+			detail: "Command exited with status 2",
+			timestamp: 13001,
+			metadata: { operation: "command", itemType: "run_command" },
+		})
+		expect(failCmd.commandExecution).toEqual({ status: "failed", exitCode: 2 })
+
+		const deniedCmd = translateActivityToMessage({
+			activityId: "cmd_denied",
+			phase: "acting",
+			status: "denied",
+			message: "node script.js",
+			detail: "Shell command (node) requires approval in Accept Edits mode",
+			timestamp: 13002,
+			metadata: { operation: "command", itemType: "run_command" },
+		})
+		expect(deniedCmd.commandExecution).toEqual({
+			status: "not_started",
+			detail: "Shell command (node) requires approval in Accept Edits mode",
+		})
+
+		const cmdApproval = translateApprovalToMessage({
+			id: "run_cmd",
+			state: "awaiting_approval",
+			approval: {
+				approvalId: "apr_node_1",
+				tool: "run_command",
+				command: "node scripts/check.mjs",
+				reason: "Shell command (node) requires approval in Accept Edits mode",
+			},
+		})
+		expect(cmdApproval.ask).toBe("command")
+		expect(cmdApproval.text).toBe("node scripts/check.mjs")
+		expect(cmdApproval.commandExecution).toEqual({
+			status: "not_started",
+			detail: "Shell command (node) requires approval in Accept Edits mode",
+		})
+		expect(
+			extractPendingApprovalId({
+				id: "run_cmd",
+				approval: { approvalId: "apr_node_1", tool: "run_command" },
+			}),
+		).toBe("apr_node_1")
 	})
 })

@@ -1,7 +1,10 @@
 /** [LAYER: CORE] */
+import * as fs from "node:fs"
+import * as os from "node:os"
 import { resolveExecutionPosture } from "@core/controller/providerMapping"
 import type { IController } from "@core/controller/types"
 import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
+import { getShellProfileCandidates, isWindowsExecutableName } from "@plumbing/shell"
 import { Empty, type EmptyRequest, type StringRequest } from "@shared/proto/dietcode/common"
 import {
 	type AutoApprovalSettingsRequest,
@@ -105,13 +108,22 @@ export async function updateAutoApprovalSettings(
 	controller: IController,
 	request: AutoApprovalSettingsRequest,
 ): Promise<Empty> {
+	const actions = request.actions ?? {}
 	await controller.updatePersistedSettings({
 		autoApprovalSettings: {
 			version: request.version,
-			actions: request.actions ?? {},
+			actions,
 			enableNotifications: request.enableNotifications,
 		},
 	})
+	const state = await controller.getExtensionState()
+	if (state.mode === "act") {
+		if (actions.executeAllCommands) {
+			await controller.setActivePosture("full_access")
+		} else if (!state.yoloModeToggled && controller.getActivePosture() === "full_access") {
+			await controller.setActivePosture("accept_edits")
+		}
+	}
 	return Empty.create({})
 }
 
@@ -138,9 +150,24 @@ export async function updateTerminalConnectionTimeout(
 	controller: IController,
 	request: UpdateTerminalConnectionTimeoutRequest,
 ): Promise<UpdateTerminalConnectionTimeoutResponse> {
-	const timeoutMs = request.timeoutMs ?? 4000
+	const raw = Number(request.timeoutMs)
+	const timeoutMs = Number.isFinite(raw) ? Math.max(1000, Math.min(60_000, Math.round(raw))) : 4000
 	await controller.updatePersistedSettings({ shellIntegrationTimeout: timeoutMs })
 	return UpdateTerminalConnectionTimeoutResponse.create({ timeoutMs })
+}
+
+function isRunnableShellPath(candidatePath: string): boolean {
+	try {
+		const stat = fs.statSync(candidatePath)
+		if (!stat.isFile()) return false
+		if (process.platform === "win32") {
+			return isWindowsExecutableName(candidatePath, process.env)
+		}
+		fs.accessSync(candidatePath, fs.constants.X_OK)
+		return true
+	} catch {
+		return false
+	}
 }
 
 export async function getAvailableTerminalProfiles(
@@ -154,11 +181,25 @@ export async function getAvailableTerminalProfiles(
 			description: "System default shell",
 		}),
 	]
-	if (process.platform === "win32") {
-		profiles.push(TerminalProfile.create({ id: "powershell", name: "PowerShell" }))
-	} else {
-		profiles.push(TerminalProfile.create({ id: "zsh", name: "zsh", path: "/bin/zsh" }))
-		profiles.push(TerminalProfile.create({ id: "bash", name: "bash", path: "/bin/bash" }))
+	const candidates = getShellProfileCandidates(process.platform, process.env, os.homedir())
+	const seenPaths = new Set<string>()
+	const seenIds = new Set<string>(["default"])
+
+	for (const cand of candidates) {
+		const pathKey = process.platform === "win32" ? cand.path.toLowerCase() : cand.path
+		if (seenPaths.has(pathKey)) continue
+		if (!isRunnableShellPath(cand.path)) continue
+		seenPaths.add(pathKey)
+		const id = seenIds.has(cand.id) ? `${cand.id}-${seenPaths.size}` : cand.id
+		seenIds.add(id)
+		profiles.push(
+			TerminalProfile.create({
+				id,
+				name: cand.name,
+				path: cand.path,
+				description: cand.description,
+			}),
+		)
 	}
 	return TerminalProfiles.create({ profiles })
 }

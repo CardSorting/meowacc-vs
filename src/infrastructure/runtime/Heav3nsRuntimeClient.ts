@@ -1,6 +1,8 @@
 /** [LAYER: INFRASTRUCTURE] */
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process"
+import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process"
+import * as os from "node:os"
 import { subscribeSetListener } from "@plumbing/clone"
+import { buildRuntimeSpawnEnv } from "@plumbing/shell"
 import { Logger } from "@infrastructure/logger"
 import type {
 	IHeav3nsRuntimeClient,
@@ -249,7 +251,8 @@ export class Heav3nsRuntimeClient implements IHeav3nsRuntimeClient {
 		const child = spawn(this.binaryPath, args, {
 			cwd: this.workspacePath,
 			stdio: ["pipe", "pipe", "pipe"],
-			env: process.env,
+			windowsHide: true,
+			env: buildRuntimeSpawnEnv(process.env, { homeDir: os.homedir() }),
 		})
 		this.proc = child
 		child.stdin.on("error", (err) => {
@@ -600,6 +603,22 @@ export class Heav3nsRuntimeClient implements IHeav3nsRuntimeClient {
 				return
 			}
 			const killTimer = setTimeout(() => {
+				if (process.platform === "win32" && typeof child.pid === "number" && child.pid > 0) {
+					execFile(
+						"taskkill",
+						["/PID", String(child.pid), "/T", "/F"],
+						{ timeout: 3000, windowsHide: true },
+						() => {
+							try {
+								child.kill()
+							} catch {
+								// ignore
+							}
+							finish()
+						},
+					)
+					return
+				}
 				try {
 					child.kill("SIGKILL")
 				} catch {

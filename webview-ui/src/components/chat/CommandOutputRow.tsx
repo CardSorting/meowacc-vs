@@ -3,10 +3,11 @@ import { COMMAND_OUTPUT_STRING, COMMAND_REQ_APP_STRING } from "@shared/combineCo
 import { DietCodeMessage, isActiveCommandExecution } from "@shared/ExtensionMessage"
 import { StringRequest } from "@shared/proto/dietcode/common"
 import { ArrowDown, Check, Copy } from "lucide-react"
-import { memo, useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { VscIcon } from "@/components/ui/vsc-icon"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
+import { sanitizeTerminalOutput } from "@/utils/terminalOutput"
 import { CommandControls } from "./CommandControls"
 import ExpandHandle from "./ExpandHandle"
 
@@ -219,19 +220,43 @@ export const CommandOutputRow = memo(
 			}
 		}
 
-		const { command: rawCommand, output } =
+		const { command: rawCommand, output: rawOutput } =
 			message.commandOutput !== undefined
 				? { command: message.text || "", output: message.commandOutput }
 				: splitMessage(message.text || "")
 
+		const output = useMemo(() => sanitizeTerminalOutput(rawOutput), [rawOutput])
+		const [copiedCmd, setCopiedCmd] = useState(false)
+		const copyCmdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+		useEffect(() => {
+			return () => {
+				if (copyCmdTimerRef.current) clearTimeout(copyCmdTimerRef.current)
+			}
+		}, [])
+
 		const requestsApproval = rawCommand.endsWith(COMMAND_REQ_APP_STRING)
 		const command = requestsApproval ? rawCommand.slice(0, -COMMAND_REQ_APP_STRING.length) : rawCommand
+		const handleCopyCommand = useCallback(() => {
+			if (!command) return
+			if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+				void navigator.clipboard.writeText(command).catch(() => undefined)
+			}
+			setCopiedCmd(true)
+			if (copyCmdTimerRef.current) clearTimeout(copyCmdTimerRef.current)
+			copyCmdTimerRef.current = setTimeout(() => setCopiedCmd(false), 1500)
+		}, [command])
 		const execution = message.commandExecution
 		const status = getCommandStatus(message, isCommandExecuting, isCommandPending, isCommandCompleted)
 		const running = execution ? execution.status === "running" || execution.status === "background" : isCommandExecuting
+		const isAwaitingApproval =
+			message.type === "ask" &&
+			message.ask === "command" &&
+			!running &&
+			!isCommandCompleted &&
+			(!execution || execution.status === "not_started")
 		const warning = execution
 			? ["unknown", "unconfirmed", "stopping", "not_started"].includes(execution.status)
-			: isCommandPending
+			: isCommandPending || isAwaitingApproval
 		const failed = execution?.status === "failed" || execution?.status === "stop_failed"
 
 		const commandHeader = (
@@ -271,6 +296,18 @@ export const CommandOutputRow = memo(
 									{status.label}
 								</span>
 							</div>
+							{command && execution?.status !== "unknown" && (
+								<button
+									aria-label="Copy command"
+									className="inline-flex items-center gap-0.5 rounded border border-border/35 bg-transparent px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer shrink-0"
+									data-testid="command-copy-cmd-btn"
+									onClick={handleCopyCommand}
+									title="Copy command"
+									type="button">
+									{copiedCmd ? <Check className="size-2.5 text-emerald-400" /> : <Copy className="size-2.5" />}
+									<span>{copiedCmd ? "Copied" : "Copy"}</span>
+								</button>
+							)}
 						</div>
 					)}
 
@@ -343,12 +380,17 @@ function getCommandStatus(
 			case "cancelled":
 				return { label: "Stopped" }
 			case "not_started":
-				return { label: "Not started", detail: state.detail }
+				return {
+					label: message.type === "ask" && message.ask === "command" ? "Awaiting approval" : "Not started",
+					detail: state.detail,
+				}
 			case "failed":
 				return {
 					label:
 						typeof state.exitCode === "number"
-							? `Failed · exit ${state.exitCode}`
+							? state.signal
+								? `Failed · exit ${state.exitCode} (${state.signal})`
+								: `Failed · exit ${state.exitCode}`
 							: state.signal
 								? `Stopped · ${state.signal}`
 								: "Could not run",
@@ -363,6 +405,9 @@ function getCommandStatus(
 								: "Finished · exit unknown",
 				}
 		}
+	}
+	if (message.type === "ask" && message.ask === "command" && !isExecuting && !isCompleted) {
+		return { label: "Awaiting approval" }
 	}
 	return { label: isExecuting ? "Running" : isPending ? "Waiting" : isCompleted ? "Finished · exit unknown" : "Not run" }
 }

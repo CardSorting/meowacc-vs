@@ -124,6 +124,38 @@ describe("processRuntimeEvent partial activity batching", () => {
 		expect(byTs.get(1002)?.text).toContain("+c")
 		expect(byTs.get(1002)?.text).toContain('"activityMessage":"Editing"')
 	})
+
+	it("captures approvalId on approval.requested and transitions the ask command row on approval.resolved", async () => {
+		const { ctx, messages } = createMockRuntimeEventContext()
+
+		await processRuntimeEvent(ctx, {
+			type: "approval.requested",
+			run: "run-apr",
+			payload: {
+				id: "run-apr",
+				state: "awaiting_approval",
+				approval: {
+					approvalId: "apr_shell_1",
+					tool: "run_command",
+					command: "node -v",
+					reason: "Shell command (node) requires approval in Accept Edits mode",
+				},
+			},
+		})
+
+		expect(ctx.setPendingApprovalId).toHaveBeenCalledWith("apr_shell_1")
+		expect(messages.at(-1)?.ask).toBe("command")
+		expect(messages.at(-1)?.commandExecution?.status).toBe("not_started")
+
+		await processRuntimeEvent(ctx, {
+			type: "approval.resolved",
+			run: "run-apr",
+			payload: { id: "run-apr", state: "running", choice: "AllowSession" },
+		})
+
+		expect(ctx.setPendingApprovalId).toHaveBeenCalledWith(undefined)
+		expect(messages.at(-1)?.commandExecution?.status).toBe("running")
+	})
 })
 
 describe("parseFilePathWithLine", () => {

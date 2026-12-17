@@ -1,6 +1,12 @@
 /** [LAYER: CORE] */
-import type { DietCodeMessage } from "@domain/messages-dietcode"
-import type { RuntimeActivityPayload, RuntimeRunPayload, SpiderCheckReport } from "@domain/runtime-types"
+import type { CommandExecutionStateData, DietCodeMessage } from "@domain/messages-dietcode"
+import type {
+	RuntimeActivityPayload,
+	RuntimeApprovalPayload,
+	RuntimeRunPayload,
+	SpiderCheckReport,
+} from "@domain/runtime-types"
+import { isCommandToolName, parseCrossPlatformExitStatus } from "@plumbing/shell"
 
 interface TranslatedReceiptMetrics {
 	tokensIn: number
@@ -53,6 +59,73 @@ function mapToolSayType(itemType: string, operation: string): string {
 	return "readFile"
 }
 
+function deriveCommandExecutionFromActivity(
+	activity: RuntimeActivityPayload,
+	partial: boolean,
+	output: string,
+): CommandExecutionStateData {
+	if (partial) {
+		return { status: "running" }
+	}
+	const status = (activity.status || "").toLowerCase()
+	const parsedFromDetail = parseCrossPlatformExitStatus(activity.detail)
+	const parsedFromOutput = parseCrossPlatformExitStatus(output)
+	const parsedFromMsg = parseCrossPlatformExitStatus(activity.message)
+	const explicitExit =
+		typeof activity.metadata?.exitCode === "number" && Number.isFinite(activity.metadata.exitCode)
+			? activity.metadata.exitCode
+			: (parsedFromDetail.exitCode ?? parsedFromOutput.exitCode ?? parsedFromMsg.exitCode)
+	const signal = parsedFromDetail.signal ?? parsedFromOutput.signal ?? parsedFromMsg.signal
+	const cancelledBySignal = Boolean(parsedFromDetail.cancelled || parsedFromOutput.cancelled || parsedFromMsg.cancelled)
+
+	if (status === "cancelled" || (status === "failed" && cancelledBySignal && signal === "SIGINT")) {
+		return {
+			status: "cancelled",
+			...(signal ? { signal } : {}),
+			detail: activity.detail?.trim() || "Stopped before completion.",
+		}
+	}
+	if (status === "denied") {
+		return { status: "not_started", detail: activity.detail?.trim() || "Command approval was declined." }
+	}
+	if (status === "failed" || (explicitExit !== undefined && explicitExit !== 0) || Boolean(signal)) {
+		return {
+			status: "failed",
+			...(explicitExit !== undefined ? { exitCode: explicitExit } : {}),
+			...(signal ? { signal } : {}),
+			...(activity.detail?.trim() && activity.detail.trim() !== output ? { detail: activity.detail.trim() } : {}),
+		}
+	}
+	return {
+		status: "completed",
+		exitCode: explicitExit ?? 0,
+	}
+}
+
+export function normalizeRuntimeApproval(payload: unknown): RuntimeApprovalPayload | undefined {
+	if (!payload || typeof payload !== "object") return undefined
+	const record = payload as Record<string, unknown>
+	if (record.approval && typeof record.approval === "object") {
+		return record.approval as RuntimeApprovalPayload
+	}
+	if (typeof record.tool === "string" || typeof record.approvalId === "string" || typeof record.operation === "string") {
+		return record as unknown as RuntimeApprovalPayload
+	}
+	return undefined
+}
+
+export function extractPendingApprovalId(payload: unknown): string | undefined {
+	const approval = normalizeRuntimeApproval(payload)
+	const runRecord = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : undefined
+	const candidate =
+		approval?.approvalId ??
+		approval?.id ??
+		approval?.operation ??
+		(typeof runRecord?.approvalId === "string" ? runRecord.approvalId : undefined) ??
+		(typeof runRecord?.id === "string" ? runRecord.id : undefined)
+	return typeof candidate === "string" && candidate.trim().length > 0 ? candidate.trim() : undefined
+}
+
 export function translateActivityToMessage(
 	activity: RuntimeActivityPayload,
 	existingTs?: number,
@@ -75,13 +148,16 @@ export function translateActivityToMessage(
 	}
 
 	if (operation === "command") {
+		const commandOutput = activity.detail || activity.preview?.text || ""
+		const commandExecution = deriveCommandExecutionFromActivity(activity, partial, commandOutput)
 		return {
 			ts,
 			type: "say",
 			say: "command",
-			text: activity.message,
-			commandOutput: activity.detail || activity.preview?.text || "",
+			text: activity.metadata?.command?.trim() || activity.message,
+			commandOutput,
 			commandCompleted: !partial,
+			commandExecution,
 			partial,
 		}
 	}
@@ -160,16 +236,22 @@ export function translateActivityToMessage(
 }
 
 export function translateApprovalToMessage(run: RuntimeRunPayload, ts = Date.now()): DietCodeMessage {
-	const approval = run.approval
-	const toolName = (approval?.tool || "").toLowerCase()
-	const isCommand = toolName.includes("command") || toolName.includes("shell") || toolName.includes("bash")
+	const approval = normalizeRuntimeApproval(run)
+	const isCommand = isCommandToolName(approval?.tool)
 
 	if (isCommand) {
+		const commandCandidate = approval?.command?.trim() || approval?.args?.trim() || approval?.scope?.trim()
+		const reason = approval?.reason?.trim()
 		return {
 			ts,
 			type: "ask",
 			ask: "command",
-			text: approval?.args || approval?.reason || `Execute command (${approval?.tool ?? "shell"})`,
+			text: commandCandidate || reason || `Execute command (${approval?.tool ?? "shell"})`,
+			...(reason && commandCandidate && reason !== commandCandidate
+				? { commandExecution: { status: "not_started", detail: reason } }
+				: reason
+					? { commandExecution: { status: "not_started", detail: "Approve once, allow for this session, or switch posture." } }
+					: {}),
 			partial: false,
 		}
 	}

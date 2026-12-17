@@ -147,7 +147,14 @@ export async function handleAskResponseLifecycle(host: TaskLifecycleHost, reques
 	if (!rt) return
 
 	const approvalId = host.getPendingApprovalId()
-	if (approvalId) {
+	const msgs = host.getMessages()
+	const lastMsg = msgs.at(-1)
+	const isPendingApprovalAsk =
+		lastMsg?.type === "ask" &&
+		(lastMsg.ask === "command" || lastMsg.ask === "tool" || lastMsg.ask === "browser_action_launch" || lastMsg.ask === "use_mcp_server") &&
+		(request.responseType === "yesButtonClicked" || request.responseType === "noButtonClicked")
+
+	if (approvalId || isPendingApprovalAsk) {
 		host.setPendingApprovalId(undefined)
 		const decision =
 			request.responseType === "noButtonClicked"
@@ -155,8 +162,22 @@ export async function handleAskResponseLifecycle(host: TaskLifecycleHost, reques
 				: request.text?.trim() === "allow_session"
 					? "allow_session"
 					: "allow_once"
+
+		if (lastMsg?.type === "ask" && lastMsg.ask === "command") {
+			msgs[msgs.length - 1] = {
+				...lastMsg,
+				commandCompleted: decision === "deny",
+				commandExecution:
+					decision === "deny"
+						? { status: "cancelled", detail: "Approval declined." }
+						: {
+								status: "running",
+								detail: decision === "allow_session" ? "Allowed for session — running…" : "Approved — running…",
+							},
+			}
+		}
+
 		if (decision === "deny" && request.text?.trim()) {
-			const msgs = host.getMessages()
 			msgs.push({
 				ts: Date.now(),
 				type: "say",
@@ -170,7 +191,11 @@ export async function handleAskResponseLifecycle(host: TaskLifecycleHost, reques
 				await saveTaskMessagesInStorage(host.storage, currentTask.id, [...msgs])
 			}
 		}
-		await rt.request("approval.resolve", { id: approvalId, operation: approvalId, decision })
+		await rt.request("approval.resolve", {
+			...(approvalId ? { id: approvalId, approvalId, operation: approvalId } : {}),
+			decision,
+			choice: decision,
+		})
 		await host.broadcastState()
 		return
 	}

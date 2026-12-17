@@ -2,6 +2,7 @@
 import { getDomainLogger, getHostProvider } from "@domain/interfaces/index"
 import type { ExecutionTelemetryTracker } from "@core/runtime/executionTelemetryTracker"
 import {
+	extractPendingApprovalId,
 	extractReceiptMetrics,
 	translateActivityToMessage,
 	translateApprovalToMessage,
@@ -172,7 +173,7 @@ export async function processRuntimeEvent(ctx: RuntimeEventContext, event: Runti
 		ctx.walkthroughProjection?.applyRun(run)
 		ctx.telemetryTracker.setConnected(true)
 		ctx.telemetryTracker.ingestApprovalRequested(run)
-		ctx.setPendingApprovalId(run.approval?.id ?? run.approval?.operation)
+		ctx.setPendingApprovalId(extractPendingApprovalId(event.payload))
 		ctx.upsertMessage(translateApprovalToMessage(run))
 		await ctx.emitTelemetryUpdated()
 		await emitWalkthroughUpdated(ctx, run.id)
@@ -181,13 +182,27 @@ export async function processRuntimeEvent(ctx: RuntimeEventContext, event: Runti
 	}
 
 	if (event.type === "approval.resolved") {
-		if (event.payload && typeof (event.payload as RuntimeRunPayload).id === "string") {
-			ctx.walkthroughProjection?.applyRun(event.payload as RuntimeRunPayload)
+		const payload = event.payload as (RuntimeRunPayload & { decision?: string; choice?: string }) | undefined
+		if (payload && typeof payload.id === "string") {
+			ctx.walkthroughProjection?.applyRun(payload)
+		}
+		const resolvedChoice = String(payload?.decision ?? payload?.choice ?? payload?.approval?.decision ?? "").toLowerCase()
+		const denied = resolvedChoice.includes("deny")
+		const msgs = ctx.getMessages()
+		const lastMsg = msgs.at(-1)
+		if (lastMsg?.type === "ask" && lastMsg.ask === "command") {
+			ctx.upsertMessage({
+				...lastMsg,
+				commandCompleted: denied ? true : false,
+				commandExecution: denied
+					? { status: "cancelled", detail: "Approval declined." }
+					: { status: "running", detail: "Approved — running command." },
+			})
 		}
 		ctx.telemetryTracker.ingestApprovalResolved()
 		ctx.setPendingApprovalId(undefined)
 		await ctx.emitTelemetryUpdated()
-		await emitWalkthroughUpdated(ctx, (event.payload as RuntimeRunPayload | undefined)?.id)
+		await emitWalkthroughUpdated(ctx, payload?.id)
 		await ctx.broadcastState()
 		return
 	}
@@ -199,6 +214,17 @@ export async function processRuntimeEvent(ctx: RuntimeEventContext, event: Runti
 		ctx.telemetryTracker.ingestRun(run)
 		if (run.posture) {
 			ctx.notifyPostureChanged(resolveExecutionPosture("act", false, false, run.posture))
+		}
+		if (run.state === "awaiting_approval" && run.approval) {
+			const pendingId = extractPendingApprovalId(run)
+			if (pendingId) {
+				ctx.setPendingApprovalId(pendingId)
+			}
+			const lastMsg = ctx.getMessages().at(-1)
+			if (lastMsg?.type !== "ask" || (lastMsg.ask !== "command" && lastMsg.ask !== "tool")) {
+				ctx.upsertMessage(translateApprovalToMessage(run))
+				await ctx.broadcastState()
+			}
 		}
 		await ctx.emitTelemetryUpdated()
 		await emitWalkthroughUpdated(ctx, run.id)

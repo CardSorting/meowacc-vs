@@ -6,6 +6,7 @@ import * as os from "node:os"
 import * as path from "node:path"
 import { promisify } from "node:util"
 import type { IController } from "@core/controller/types"
+import { buildGitExecOptions } from "@plumbing/shell"
 import type { EmptyRequest } from "@shared/proto/dietcode/common"
 import {
 	type CreateWorktreeIncludeRequest,
@@ -94,9 +95,9 @@ export async function listWorktrees(_controller: IController, _request: EmptyReq
 
 	const root = paths[0]!
 	try {
-		const { stdout: topLevelOut } = await execFileAsync("git", ["rev-parse", "--show-toplevel"], { cwd: root })
+		const { stdout: topLevelOut } = await execFileAsync("git", ["rev-parse", "--show-toplevel"], buildGitExecOptions(root))
 		const gitRoot = topLevelOut.trim()
-		const { stdout: wtOut } = await execFileAsync("git", ["worktree", "list", "--porcelain"], { cwd: gitRoot })
+		const { stdout: wtOut } = await execFileAsync("git", ["worktree", "list", "--porcelain"], buildGitExecOptions(gitRoot))
 		const worktrees = parsePorcelainWorktrees(wtOut, gitRoot)
 		return WorktreeList.create({
 			worktrees,
@@ -147,7 +148,7 @@ export async function createWorktree(_controller: IController, request: CreateWo
 	}
 
 	try {
-		await execFileAsync("git", args, { cwd: root })
+		await execFileAsync("git", args, buildGitExecOptions(root))
 		return WorktreeResult.create({
 			success: true,
 			message: `Created worktree at ${safePath}`,
@@ -182,11 +183,13 @@ export async function deleteWorktree(_controller: IController, request: DeleteWo
 	args.push(safePath)
 
 	try {
-		await execFileAsync("git", args, { cwd: root })
+		await execFileAsync("git", args, buildGitExecOptions(root))
 		if (request.deleteBranch && safeBranchName) {
-			await execFileAsync("git", ["branch", request.force ? "-D" : "-d", safeBranchName], { cwd: root }).catch(
-				() => undefined,
-			)
+			await execFileAsync(
+				"git",
+				["branch", request.force ? "-D" : "-d", safeBranchName],
+				buildGitExecOptions(root),
+			).catch(() => undefined)
 		}
 		return WorktreeResult.create({
 			success: true,
@@ -274,16 +277,18 @@ export async function mergeWorktree(_controller: IController, request: MergeWork
 	try {
 		const safeWorktreePath = getSecurityGuard().assertSafeGitPath(request.worktreePath, "worktreePath")
 		const safeTargetBranch = getSecurityGuard().assertSafeGitRef(request.targetBranch, "targetBranch")
-		const { stdout: branchOut } = await execFileAsync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
-			cwd: safeWorktreePath,
-		})
+		const { stdout: branchOut } = await execFileAsync(
+			"git",
+			["rev-parse", "--abbrev-ref", "HEAD"],
+			buildGitExecOptions(safeWorktreePath),
+		)
 		const sourceBranch = getSecurityGuard().assertSafeGitRef(branchOut, "sourceBranch")
 		const paths = await getWorkspacePaths()
 		const root = paths[0] ?? process.cwd()
-		await execFileAsync("git", ["checkout", safeTargetBranch], { cwd: root })
-		await execFileAsync("git", ["merge", sourceBranch], { cwd: root })
+		await execFileAsync("git", ["checkout", safeTargetBranch], buildGitExecOptions(root))
+		await execFileAsync("git", ["merge", sourceBranch], buildGitExecOptions(root))
 		if (request.deleteAfterMerge) {
-			await execFileAsync("git", ["worktree", "remove", safeWorktreePath], { cwd: root }).catch(() => undefined)
+			await execFileAsync("git", ["worktree", "remove", safeWorktreePath], buildGitExecOptions(root)).catch(() => undefined)
 		}
 		return MergeWorktreeResult.create({
 			success: true,

@@ -1,4 +1,25 @@
 /** [LAYER: DOMAIN] */
+export interface CommandExecutionStateData {
+	status:
+		| "running"
+		| "background"
+		| "completed"
+		| "failed"
+		| "cancelled"
+		| "stopping"
+		| "stop_failed"
+		| "unconfirmed"
+		| "unknown"
+		| "not_started"
+	detail?: string
+	exitCode?: number
+	signal?: string
+	terminalClosed?: boolean
+	executionId?: string
+	taskId?: string
+	terminalId?: number
+}
+
 export interface DietCodeMessage {
 	ts: number
 	type: "ask" | "say"
@@ -11,6 +32,7 @@ export interface DietCodeMessage {
 	partial?: boolean
 	commandCompleted?: boolean
 	commandOutput?: string
+	commandExecution?: CommandExecutionStateData
 	lastCheckpointHash?: string
 	isCheckpointCheckedOut?: boolean
 	isOperationOutsideWorkspace?: boolean

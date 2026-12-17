@@ -8,6 +8,7 @@ import { runEnvStringAction } from "@core/controller/rpcHelpers"
 import type { IController } from "@core/controller/types"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
 import { parseFilePathWithLine } from "@plumbing/pathLine"
+import { buildGitExecOptions } from "@plumbing/shell"
 import { BooleanResponse, Empty, type BooleanRequest, type StringRequest, StringArrays } from "@shared/proto/dietcode/common"
 import {
 	type FileSearchRequest,
@@ -136,7 +137,7 @@ export async function searchCommits(controller: IController, request: StringRequ
 		const { stdout } = await execFileAsync(
 			"git",
 			["log", "-n", "30", "--format=%H%x09%h%x09%s%x09%an%x09%ad", "--date=short"],
-			{ cwd: root, timeout: 5000 },
+			buildGitExecOptions(root, process.env, { timeoutMs: 5000 }),
 		)
 		const commits = stdout
 			.split(/\r?\n/)

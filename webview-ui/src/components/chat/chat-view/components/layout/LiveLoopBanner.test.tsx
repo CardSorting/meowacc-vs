@@ -217,6 +217,23 @@ describe("LiveLoopBanner", () => {
 		)
 		fireEvent.keyDown(window, { key: "Escape" })
 		expect(executeButtonAction).toHaveBeenCalledWith("cancel", undefined, undefined, undefined)
+
+		// 4. Command approval ask renders Allow for session button sending allow_session
+		const approvalMsgs: DietCodeMessage[] = [
+			{ ts: 1, type: "say", say: "task", text: "Run node" },
+			{ ts: 2, type: "ask", ask: "command", text: "node -v", partial: false },
+		]
+		rerender(
+			<ActionButtons
+				chatState={makeChatState(null)}
+				messageHandlers={handlers}
+				messages={approvalMsgs}
+				mode="act"
+				task={approvalMsgs[0]}
+			/>,
+		)
+		fireEvent.click(screen.getByTestId("action-allow-session-btn"))
+		expect(executeButtonAction).toHaveBeenCalledWith("approve", "allow_session", undefined, undefined)
 	})
 
 	it("renders the playback director when buffered diffs are streaming after backend completion and supports Skip all", () => {

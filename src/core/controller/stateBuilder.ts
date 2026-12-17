@@ -55,6 +55,7 @@ export function toProtoDietCodeMessage(msg: DietCodeMessage): ProtoDietCodeMessa
 		lastCheckpointHash: msg.lastCheckpointHash ?? "",
 		commandCompleted: msg.commandCompleted,
 		commandOutput: msg.commandOutput,
+		commandExecution: msg.commandExecution,
 		modelInfo: msg.modelInfo,
 	})
 }

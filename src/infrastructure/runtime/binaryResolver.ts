@@ -2,6 +2,7 @@
 import * as fs from "node:fs"
 import * as os from "node:os"
 import * as path from "node:path"
+import { isWindowsExecutableName, parsePathEntries } from "@plumbing/shell"
 
 interface BinaryResolverOptions {
 	configuredPath?: string
@@ -27,7 +28,7 @@ function isExecutableFile(candidate: string): boolean {
 			return false
 		}
 		if (process.platform === "win32") {
-			return true
+			return isWindowsExecutableName(candidate, process.env)
 		}
 		fs.accessSync(candidate, fs.constants.X_OK)
 		return true
@@ -37,8 +38,7 @@ function isExecutableFile(candidate: string): boolean {
 }
 
 function findOnPath(binaryName: string): string | null {
-	const pathEnv = process.env.PATH ?? ""
-	const dirs = pathEnv.split(path.delimiter).filter(Boolean)
+	const dirs = parsePathEntries(process.env, process.platform)
 	for (const dir of dirs) {
 		const candidate = path.join(dir, binaryName)
 		if (isExecutableFile(candidate)) {
