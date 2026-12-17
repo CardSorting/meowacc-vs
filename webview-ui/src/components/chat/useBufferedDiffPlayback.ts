@@ -93,19 +93,21 @@ export function useBufferedDiffPlayback({
 
 	// When reduceMotion is enabled (instant reveal), still trigger the settle badge on live -> completed
 	useEffect(() => {
-		if (wasLiveRef.current && !isLive && (reduceMotion || !playbackActive)) {
+		if (wasLiveRef.current && !isLive && reduceMotion) {
 			if (totalChars > 0) {
 				streamingDiffRevealTracker.markCompleted(rowId)
 			}
 			triggerSettlePulse()
 		}
 		wasLiveRef.current = isLive
-	}, [isLive, playbackActive, reduceMotion, rowId, totalChars, triggerSettlePulse])
+	}, [isLive, reduceMotion, rowId, totalChars, triggerSettlePulse])
 
 	// Frame-paced buffered playback loop (continues smoothly past backend completion until buffer drains)
 	useEffect(() => {
 		if (reduceMotion || !playbackActive) {
-			if (!playbackActive) {
+			const awaitingBufferActivation =
+				!reduceMotion && (isLive || isFreshArrival) && !streamingDiffRevealTracker.hasCompleted(rowId) && totalChars > 0
+			if (!playbackActive && !awaitingBufferActivation) {
 				setRevealedLen(totalChars)
 			}
 			return
@@ -171,7 +173,7 @@ export function useBufferedDiffPlayback({
 		}
 		rafId = window.requestAnimationFrame(tick)
 		return () => window.cancelAnimationFrame(rafId)
-	}, [isLive, paused, playbackActive, reduceMotion, rowId, targetRevealText, totalChars, triggerSettlePulse])
+	}, [isFreshArrival, isLive, paused, playbackActive, reduceMotion, rowId, targetRevealText, totalChars, triggerSettlePulse])
 
 	useEffect(() => {
 		wasAnimatingRef.current = playbackActive
