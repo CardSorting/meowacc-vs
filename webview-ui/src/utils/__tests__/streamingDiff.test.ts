@@ -10,6 +10,7 @@ import {
 	nextTokenBoundary,
 	parseDiffSummary,
 	parseUnifiedDiffLines,
+	sliceParsedDiffLines,
 	streamingDiffRevealTracker,
 } from "../streamingDiff"
 
@@ -125,6 +126,16 @@ describe("streamingDiff engine", () => {
 		expect(commentAdd?.highlights).toBeUndefined()
 		expect(delLine?.highlight).toEqual({ start: 18, length: 1 })
 		expect(modifiedAdd?.highlight).toEqual({ start: 18, length: 1 })
+	})
+
+	it("slices pre-parsed diff lines to a reveal char budget and clamps intra-line highlights cleanly", () => {
+		const parsed = parseUnifiedDiffLines(SAMPLE_DIFF).filter((l) => l.kind !== "meta")
+		// Reveal through the middle of "-const limit = 10" (first line "const keep = true" = 17+1=18 chars, then 15 chars of del line)
+		const sliced = sliceParsedDiffLines(parsed, 18 + 15)
+		expect(sliced.map((l) => l.kind)).toEqual(["hunk", "context", "del"])
+		const partialDel = sliced[2]!
+		expect(partialDel.text).toBe("const limit = 1")
+		expect(partialDel.highlight).toEqual({ start: 14, length: 1 })
 	})
 
 	it("evicts only the oldest entry on LRU overflow in StreamingDiffRevealTracker", () => {

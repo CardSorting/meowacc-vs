@@ -1,32 +1,64 @@
 /** [LAYER: UI] */
 import { memo, useEffect, useState } from "react"
+import { prefersReducedMotion } from "@/utils/motion"
 
-// TypewriterText with shimmer effect after typing completes
+// Frame-paced TypewriterText with reduced-motion instant fallback and shimmer after typing completes
 export const TypewriterText = memo(({ text, speed = 30 }: { text: string; speed?: number }) => {
-	const [displayedLength, setDisplayedLength] = useState(0)
-	const [isComplete, setIsComplete] = useState(false)
+	const reducedMotion = prefersReducedMotion()
+	const [displayedLength, setDisplayedLength] = useState(() => (reducedMotion ? text.length : 0))
+	const [isComplete, setIsComplete] = useState(() => reducedMotion || text.length === 0)
 
 	useEffect(() => {
+		if (reducedMotion || text.length === 0) {
+			setDisplayedLength(text.length)
+			setIsComplete(true)
+			return
+		}
+
 		setDisplayedLength(0)
 		setIsComplete(false)
-		const interval = setInterval(() => {
-			setDisplayedLength((prev) => {
-				if (prev >= text.length) {
-					clearInterval(interval)
+
+		if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+			const interval = setInterval(() => {
+				setDisplayedLength((prev) => {
+					if (prev >= text.length) {
+						clearInterval(interval)
+						setIsComplete(true)
+						return prev
+					}
+					return prev + 1
+				})
+			}, speed)
+			return () => clearInterval(interval)
+		}
+
+		let rafId = 0
+		let lastTick = performance.now()
+		let current = 0
+		const stepMs = Math.max(8, speed)
+
+		const tick = (now: number) => {
+			const elapsed = now - lastTick
+			if (elapsed >= stepMs) {
+				const advance = Math.max(1, Math.min(6, Math.floor(elapsed / stepMs)))
+				lastTick = now
+				current = Math.min(text.length, current + advance)
+				setDisplayedLength(current)
+				if (current >= text.length) {
 					setIsComplete(true)
-					return prev
+					return
 				}
-				return prev + 1
-			})
-		}, speed)
+			}
+			rafId = window.requestAnimationFrame(tick)
+		}
 
-		return () => clearInterval(interval)
-	}, [text, speed])
+		rafId = window.requestAnimationFrame(tick)
+		return () => window.cancelAnimationFrame(rafId)
+	}, [reducedMotion, speed, text])
 
-	// After typing completes, show shimmer effect instead of blinking cursor
 	if (isComplete) {
 		return (
-			<span className="animate-shimmer bg-linear-90 from-foreground to-description bg-[length:200%_100%] bg-clip-text text-transparent truncate">
+			<span className="animate-shimmer motion-reduce:animate-none bg-linear-90 from-foreground to-description bg-[length:200%_100%] bg-clip-text text-transparent truncate">
 				{text}
 			</span>
 		)

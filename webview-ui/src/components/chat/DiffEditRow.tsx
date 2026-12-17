@@ -4,7 +4,8 @@ import { Check, Copy, FilePlus, FileText, FileX, SquareArrowOutUpRightIcon } fro
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
-import { computeIntraLineHighlights, type IntraLineRange, isUnifiedDiff } from "@/utils/streamingDiff"
+import { computeIntraLineHighlights, type IntraLineRange } from "@/utils/intraLineDiff"
+import { isUnifiedDiff } from "@/utils/streamingDiff"
 
 interface Patch {
 	action: string

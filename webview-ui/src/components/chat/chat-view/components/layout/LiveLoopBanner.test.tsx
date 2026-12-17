@@ -2,6 +2,7 @@
 import type { DietCodeMessage } from "@shared/ExtensionMessage"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
+import QuotedMessagePreview from "@/components/chat/QuotedMessagePreview"
 import { deriveLiveLoopState, LiveLoopBanner } from "./LiveLoopBanner"
 
 describe("LiveLoopBanner", () => {
@@ -56,10 +57,11 @@ describe("LiveLoopBanner", () => {
 			undefined,
 		)
 
-		render(<LiveLoopBanner onFocusSteer={onFocusSteer} onStop={onStop} state={state} />)
+		render(<LiveLoopBanner onFocusSteer={onFocusSteer} onStop={onStop} recentSteerNote="Keep legacy fallback" state={state} />)
 
 		expect(screen.getByTestId("live-loop-phase")).toHaveTextContent("Thinking")
 		expect(screen.getByTestId("live-loop-detail")).toHaveTextContent("Comparing hunk boundaries")
+		expect(screen.getByTestId("live-loop-steer-ack")).toHaveTextContent("Steered")
 
 		fireEvent.click(screen.getByTestId("live-loop-steer-btn"))
 		expect(onFocusSteer).toHaveBeenCalledTimes(1)
@@ -77,5 +79,20 @@ describe("LiveLoopBanner", () => {
 		expect(screen.getByTestId("live-loop-phase")).toHaveTextContent("Your turn")
 		expect(screen.queryByTestId("live-loop-stop-btn")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("live-loop-steer-btn")).not.toBeInTheDocument()
+	})
+
+	it("renders code-aware QuotedMessagePreview with Steering on badge for diff-line quotes", () => {
+		const onDismiss = vi.fn()
+		render(
+			<QuotedMessagePreview
+				isSteeringMode={true}
+				onDismiss={onDismiss}
+				text="src/worker.ts:12 | -const mode = 'legacy'"
+			/>,
+		)
+
+		expect(screen.getByTestId("quoted-code-location")).toHaveTextContent("src/worker.ts:12")
+		expect(screen.getByTestId("quoted-code-snippet")).toHaveTextContent("-const mode = 'legacy'")
+		expect(screen.getByText("Steering on")).toBeInTheDocument()
 	})
 })

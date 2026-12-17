@@ -17,6 +17,7 @@ interface InputSectionProps {
 	shouldDisableFilesAndImages: boolean
 	selectFilesAndImages: () => Promise<void>
 	isSteeringMode?: boolean
+	onSteerDispatched?: (note: string) => void
 }
 
 /**
@@ -32,6 +33,7 @@ export const InputSection: React.FC<InputSectionProps> = ({
 	shouldDisableFilesAndImages,
 	selectFilesAndImages,
 	isSteeringMode = false,
+	onSteerDispatched,
 }) => {
 	const {
 		activeQuote,
@@ -74,7 +76,12 @@ export const InputSection: React.FC<InputSectionProps> = ({
 				</div>
 			)}
 			{activeQuote && (
-				<QuotedMessagePreview isFocused={isTextAreaFocused} onDismiss={() => setActiveQuote(null)} text={activeQuote} />
+				<QuotedMessagePreview
+					isFocused={isTextAreaFocused}
+					isSteeringMode={isSteeringMode && inputEnabled}
+					onDismiss={() => setActiveQuote(null)}
+					text={activeQuote}
+				/>
 			)}
 
 			<ChatTextArea
@@ -88,7 +95,13 @@ export const InputSection: React.FC<InputSectionProps> = ({
 					}
 				}}
 				onSelectFilesAndImages={selectFilesAndImages}
-				onSend={(value) => messageHandlers.handleSendMessage(value || inputValue, selectedImages, selectedFiles)}
+				onSend={(value) => {
+					const text = value || inputValue
+					if (isSteeringMode && inputEnabled && text.trim()) {
+						onSteerDispatched?.(text)
+					}
+					void messageHandlers.handleSendMessage(text, selectedImages, selectedFiles)
+				}}
 				placeholderText={placeholderText}
 				ref={textAreaRef}
 				selectedFiles={selectedFiles}

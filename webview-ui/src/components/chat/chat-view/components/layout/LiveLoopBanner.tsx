@@ -1,7 +1,7 @@
 /** [LAYER: UI] */
 import { canSendSteeringMessage } from "@shared/agentActivity"
 import type { DietCodeAsk, DietCodeMessage, DietCodeSayTool } from "@shared/ExtensionMessage"
-import { CornerDownLeft, OctagonX } from "lucide-react"
+import { Check, CornerDownLeft, OctagonX } from "lucide-react"
 import { memo, useEffect, useState } from "react"
 import { cleanPathPrefix } from "@/components/common/CodeAccordian"
 import { cn } from "@/lib/utils"
@@ -196,13 +196,14 @@ interface LiveLoopBannerProps {
 	state: LiveLoopState
 	onFocusSteer: () => void
 	onStop: () => void
+	recentSteerNote?: string | null
 }
 
 /**
  * Compact, human-in-the-loop live status bar anchored right above the composer.
  * Keeps the user informed of what LUMI is doing and signals instant steering / stop control.
  */
-export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop }: LiveLoopBannerProps) => {
+export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNote }: LiveLoopBannerProps) => {
 	const [elapsedMs, setElapsedMs] = useState(0)
 
 	useEffect(() => {
@@ -267,6 +268,15 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop }: LiveLoopBan
 			</div>
 
 			<div className="flex items-center gap-1.5 shrink-0">
+				{recentSteerNote && (
+					<span
+						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-emerald-500/12 border border-emerald-500/35 text-[10px] text-emerald-700 dark:text-emerald-300 max-w-[140px]"
+						data-testid="live-loop-steer-ack"
+						title={`Sent to LUMI: ${recentSteerNote}`}>
+						<Check aria-hidden className="size-2.5 shrink-0" />
+						<span className="truncate">Steered</span>
+					</span>
+				)}
 				{state.canSteer && (
 					<button
 						className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-lumi/12 dark:bg-lumi-cyan/12 border border-lumi/35 dark:border-lumi-cyan/35 text-[10px] text-lumi dark:text-lumi-cyan hover:bg-lumi/20 dark:hover:bg-lumi-cyan/22 cursor-pointer transition-colors"

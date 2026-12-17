@@ -93,6 +93,20 @@ describe("StreamingDiffCard", () => {
 		expect(quoteButtons.length).toBeGreaterThan(0)
 		fireEvent.click(quoteButtons[0]!)
 		expect(onQuoteLine).toHaveBeenCalledWith("src/a.ts:1 | -const x = 1")
+
+		// Multi-hunk navigation cycles cleanly across hunks
+		const hunkNav = screen.getByTestId("streaming-diff-hunk-nav")
+		expect(hunkNav).toHaveTextContent("1/2")
+		fireEvent.click(screen.getByTestId("streaming-diff-hunk-next"))
+		expect(hunkNav).toHaveTextContent("2/2")
+		fireEvent.click(screen.getByTestId("streaming-diff-hunk-prev"))
+		expect(hunkNav).toHaveTextContent("1/2")
+
+		// Line wrap toggle switches aria-pressed state
+		const wrapBtn = screen.getByTestId("streaming-diff-wrap-btn")
+		expect(wrapBtn).toHaveAttribute("aria-pressed", "false")
+		fireEvent.click(wrapBtn)
+		expect(wrapBtn).toHaveAttribute("aria-pressed", "true")
 	})
 
 	it("switches to BRIEF DIFF when completed and supports selection hold + follow output resume", () => {

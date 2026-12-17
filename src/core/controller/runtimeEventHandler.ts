@@ -141,7 +141,7 @@ export async function processRuntimeEvent(ctx: RuntimeEventContext, event: Runti
 
 		ctx.telemetryTracker.setConnected(true)
 		let shouldBroadcastFull = false
-		let latestPartialMsg: DietCodeMessage | undefined
+		const partialMessagesByTs = new Map<number, DietCodeMessage>()
 		for (const activity of activitiesToTranslate) {
 			ctx.telemetryTracker.ingestActivity(event.run, activity)
 			const existingTs = ctx.getActivityTs(activity.activityId)
@@ -153,15 +153,15 @@ export async function processRuntimeEvent(ctx: RuntimeEventContext, event: Runti
 				shouldBroadcastFull = true
 			}
 			if (!isNew) {
-				latestPartialMsg = msg
+				partialMessagesByTs.set(msg.ts, msg)
 			}
 		}
 		if (shouldBroadcastFull) {
 			await ctx.broadcastState()
 			await ctx.emitTelemetryUpdated()
 		}
-		if (latestPartialMsg) {
-			await ctx.postPartialMessage(latestPartialMsg)
+		for (const partialMsg of partialMessagesByTs.values()) {
+			await ctx.postPartialMessage(partialMsg)
 		}
 		await emitWalkthroughUpdated(ctx, runId, delta)
 		return

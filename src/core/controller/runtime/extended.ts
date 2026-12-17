@@ -10,7 +10,7 @@ import type {
 	RawJsonRequest,
 } from "@shared/proto/dietcode/runtime"
 import { RuntimeJsonResponse } from "@shared/proto/dietcode/runtime"
-import { callRuntimeJson, parseJsonObject } from "./helpers"
+import { callRuntimeJson, makeStringArgRuntimeHandler, parseJsonObject } from "./helpers"
 
 const ALLOWED_CODEX_MUTATIONS = new Set([
 	"switch",
@@ -31,11 +31,6 @@ export async function editQueuedTask(
 	return callRuntimeJson(controller, "task.edit", { id: request.taskId, text: request.text }, context?.signal)
 }
 
-function makeStringArgRuntimeHandler(method: string, buildPayload: (value: string) => Record<string, unknown>) {
-	return (controller: IController, request: StringRequest, context?: RpcContext): Promise<RuntimeJsonResponse> =>
-		callRuntimeJson(controller, method, buildPayload(request.value), context?.signal)
-}
-
 export const removeQueuedTask = makeStringArgRuntimeHandler("task.remove", (value) => ({ id: value }))
 
 export async function cancelAllTasks(
@@ -46,13 +41,7 @@ export async function cancelAllTasks(
 	return callRuntimeJson(controller, "task.cancelAll", {}, context?.signal)
 }
 
-export async function resumeTask(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(controller, "task.resume", { id: request.value }, context?.signal)
-}
+export const resumeTask = makeStringArgRuntimeHandler("task.resume", (value) => ({ id: value }))
 
 export async function listProjectTasks(
 	controller: IController,

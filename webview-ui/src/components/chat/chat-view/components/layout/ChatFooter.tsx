@@ -1,7 +1,7 @@
 /** [LAYER: UI] */
 import type { DietCodeMessage } from "@shared/ExtensionMessage"
 import type { Mode } from "@shared/storage/types"
-import { useCallback, useMemo } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import AutoApproveBar from "@/components/chat/auto-approve-menu/AutoApproveBar"
 import { SuggestedTasks } from "@/components/welcome/SuggestedTasks"
 import type { ChatState, MessageHandlers, ScrollBehavior } from "../../types/chatTypes"
@@ -45,6 +45,26 @@ export const ChatFooter = ({
 		[task, messages, chatState.dietcodeAsk],
 	)
 
+	const [recentSteerNote, setRecentSteerNote] = useState<string | null>(null)
+	const steerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+	useEffect(() => {
+		return () => {
+			if (steerTimerRef.current) clearTimeout(steerTimerRef.current)
+		}
+	}, [])
+
+	const handleSteerDispatched = useCallback((note: string) => {
+		const compact = note.replace(/\s+/g, " ").trim()
+		if (!compact) return
+		setRecentSteerNote(compact.length > 48 ? `${compact.slice(0, 48)}…` : compact)
+		if (steerTimerRef.current) clearTimeout(steerTimerRef.current)
+		steerTimerRef.current = setTimeout(() => {
+			setRecentSteerNote(null)
+			steerTimerRef.current = null
+		}, 3500)
+	}, [])
+
 	const handleFocusSteer = useCallback(() => {
 		chatState.textAreaRef.current?.focus()
 	}, [chatState.textAreaRef])
@@ -77,7 +97,14 @@ export const ChatFooter = ({
 					}}
 				/>
 			)}
-			{task && <LiveLoopBanner onFocusSteer={handleFocusSteer} onStop={handleStop} state={liveLoopState} />}
+			{task && (
+				<LiveLoopBanner
+					onFocusSteer={handleFocusSteer}
+					onStop={handleStop}
+					recentSteerNote={recentSteerNote}
+					state={liveLoopState}
+				/>
+			)}
 			<AutoApproveBar />
 			<ActionButtons chatState={chatState} messageHandlers={messageHandlers} messages={messages} mode={mode} task={task} />
 			<InputSection
@@ -85,6 +112,7 @@ export const ChatFooter = ({
 				isSteeringMode={liveLoopState.canSteer}
 				messageHandlers={messageHandlers}
 				messages={messages}
+				onSteerDispatched={handleSteerDispatched}
 				placeholderText={placeholderText}
 				scrollBehavior={scrollBehavior}
 				selectFilesAndImages={selectFilesAndImages}

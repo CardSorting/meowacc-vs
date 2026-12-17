@@ -1,6 +1,8 @@
 /** [LAYER: CORE] */
 import type { IController } from "@core/controller/types"
+import type { RpcContext } from "@domain/rpc-types"
 import { RpcError, RpcErrorCode } from "@plumbing/errors"
+import type { StringRequest } from "@shared/proto/dietcode/common"
 import { RuntimeJsonResponse } from "@shared/proto/dietcode/runtime"
 
 const ALLOWED_RAW_RPC_PREFIXES = [
@@ -101,4 +103,12 @@ export async function callRuntimeJson(
 			error: error instanceof Error ? error.message : String(error),
 		})
 	}
+}
+
+export function makeStringArgRuntimeHandler(
+	method: string,
+	buildPayload: (value: string) => Record<string, unknown>,
+) {
+	return (controller: IController, request: StringRequest, context?: RpcContext): Promise<RuntimeJsonResponse> =>
+		callRuntimeJson(controller, method, buildPayload(request.value), context?.signal)
 }

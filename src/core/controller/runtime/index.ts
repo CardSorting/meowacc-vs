@@ -20,7 +20,7 @@ import {
 	type SwarmFormationRequest,
 } from "@shared/proto/dietcode/runtime"
 
-import { callRuntimeJson, isAllowedRawRpcMethod, parseJsonObject } from "./helpers"
+import { callRuntimeJson, isAllowedRawRpcMethod, makeStringArgRuntimeHandler, parseJsonObject } from "./helpers"
 
 export {
 	cancelAllTasks,
@@ -197,13 +197,7 @@ export async function inspectPrompt(
 	return callRuntimeJson(controller, "prompt.inspect", {}, context?.signal)
 }
 
-export async function sideQuery(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(controller, "side.query", { question: request.value }, context?.signal)
-}
+export const sideQuery = makeStringArgRuntimeHandler("side.query", (value) => ({ question: value }))
 
 export async function listMemory(
 	controller: IController,
@@ -213,13 +207,7 @@ export async function listMemory(
 	return callRuntimeJson(controller, "memory.list", {}, context?.signal)
 }
 
-export async function readMemory(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(controller, "memory.read", { id: request.value }, context?.signal)
-}
+export const readMemory = makeStringArgRuntimeHandler("memory.read", (value) => ({ id: value }))
 
 export async function writeMemory(
 	controller: IController,

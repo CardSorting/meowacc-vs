@@ -2,7 +2,8 @@
 import { COMMAND_OUTPUT_STRING, COMMAND_REQ_APP_STRING } from "@shared/combineCommandSequences"
 import { DietCodeMessage, isActiveCommandExecution } from "@shared/ExtensionMessage"
 import { StringRequest } from "@shared/proto/dietcode/common"
-import { memo, useEffect, useRef, useState } from "react"
+import { ArrowDown, Check, Copy } from "lucide-react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { VscIcon } from "@/components/ui/vsc-icon"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
@@ -21,25 +22,52 @@ export const CommandOutputContent = memo(
 		isOutputFullyExpanded,
 		onToggle,
 		isContainerExpanded,
+		isLive = false,
 	}: {
 		output: string
 		isOutputFullyExpanded: boolean
 		onToggle: () => void
 		isContainerExpanded: boolean
+		isLive?: boolean
 	}) => {
 		const outputLines = output.split("\n")
 		const lineCount = outputLines.length
 		const shouldAutoShow = lineCount <= 5
 		const outputRef = useRef<HTMLDivElement>(null)
-		const followingOutput = useRef(true)
+		const [followingOutput, setFollowingOutput] = useState(true)
+		const [copied, setCopied] = useState(false)
+		const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 		const [logError, setLogError] = useState<string>()
 
-		// Auto-scroll to bottom when output changes (only when showing limited output)
+		// Auto-scroll to bottom when output changes while following
 		useEffect(() => {
-			if (!isOutputFullyExpanded && followingOutput.current && outputRef.current) {
+			if (!isOutputFullyExpanded && followingOutput && outputRef.current) {
 				outputRef.current.scrollTop = outputRef.current.scrollHeight
 			}
-		}, [isOutputFullyExpanded, output])
+		}, [followingOutput, isOutputFullyExpanded, output])
+
+		useEffect(() => {
+			return () => {
+				if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+			}
+		}, [])
+
+		const handleFollowResume = useCallback(() => {
+			setFollowingOutput(true)
+			const node = outputRef.current
+			if (node) {
+				node.scrollTop = node.scrollHeight
+			}
+		}, [])
+
+		const handleCopyOutput = useCallback(() => {
+			if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+				void navigator.clipboard.writeText(output).catch(() => undefined)
+			}
+			setCopied(true)
+			if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+			copyTimerRef.current = setTimeout(() => setCopied(false), 1500)
+		}, [output])
 
 		// Don't render anything if container is collapsed
 		if (!isContainerExpanded) {
@@ -93,15 +121,43 @@ export const CommandOutputContent = memo(
 
 		return (
 			<div className={cn("w-full overflow-visible border-t border-editor-group-border bg-code rounded-sm")}>
+				<div className="flex items-center justify-between gap-2 px-2.5 py-1 border-b border-border/15 bg-background/30 text-[10px] text-muted-foreground">
+					<span className="font-mono tabular-nums">
+						{lineCount} {lineCount === 1 ? "line" : "lines"}
+						{isLive && !followingOutput ? " · Paused" : ""}
+					</span>
+					<div className="flex items-center gap-1">
+						{isLive && !followingOutput && (
+							<button
+								className="inline-flex items-center gap-0.5 rounded border border-lumi/40 dark:border-lumi-cyan/40 bg-lumi/10 dark:bg-lumi-cyan/10 px-1.5 py-0.5 text-[10px] text-lumi dark:text-lumi-cyan hover:bg-lumi/20 dark:hover:bg-lumi-cyan/20 cursor-pointer"
+								data-testid="command-follow-btn"
+								onClick={handleFollowResume}
+								type="button">
+								<ArrowDown aria-hidden className="size-2.5" />
+								<span>Follow output</span>
+							</button>
+						)}
+						<button
+							aria-label="Copy command output"
+							className="inline-flex items-center gap-0.5 rounded border border-border/35 bg-transparent px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer"
+							data-testid="command-copy-output-btn"
+							onClick={handleCopyOutput}
+							type="button">
+							{copied ? <Check className="size-2.5 text-emerald-400" /> : <Copy className="size-2.5" />}
+							<span>{copied ? "Copied" : "Copy"}</span>
+						</button>
+					</div>
+				</div>
 				<div
 					className={cn("text-foreground bg-code overflow-y-auto", {
 						"max-h-[75px]": !shouldAutoShow && !isOutputFullyExpanded,
 						"max-h-[200px]": !shouldAutoShow && isOutputFullyExpanded,
 						"overflow-y-visible": shouldAutoShow,
 					})}
+					data-testid="command-output-scroller"
 					onScroll={() => {
 						const node = outputRef.current
-						if (node) followingOutput.current = node.scrollHeight - node.clientHeight - node.scrollTop < 24
+						if (node) setFollowingOutput(node.scrollHeight - node.clientHeight - node.scrollTop < 24)
 					}}
 					ref={outputRef}>
 					<div className="bg-code">{renderOutput()}</div>
@@ -188,7 +244,11 @@ export const CommandOutputRow = memo(
 		return (
 			<>
 				{(icon || title) && commandHeader}
-				<div className="min-w-0 overflow-hidden bg-code rounded-sm border border-editor-group-border">
+				<div
+					className={cn(
+						"min-w-0 overflow-hidden bg-code rounded-md border transition-colors duration-200",
+						running ? "border-lumi-cyan/45" : "border-editor-group-border",
+					)}>
 					{command && (
 						<div className="bg-code flex flex-wrap gap-2 items-center justify-between px-2 py-2.5 border-b border-editor-group-border rounded-sm rounded-b-none">
 							<div className="flex items-center gap-2 flex-1 min-w-0">
@@ -229,6 +289,7 @@ export const CommandOutputRow = memo(
 					{output.length > 0 && (
 						<CommandOutputContent
 							isContainerExpanded={true}
+							isLive={running}
 							isOutputFullyExpanded={isOutputFullyExpanded}
 							onToggle={() => setIsOutputFullyExpanded(!isOutputFullyExpanded)}
 							output={output}

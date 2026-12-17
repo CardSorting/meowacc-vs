@@ -363,6 +363,16 @@ export const ExtensionStateContextProvider: React.FC<{
 					setState((prevState) => {
 						const lastIndex = findLastIndex(prevState.dietcodeMessages, (msg) => msg.ts === partialMessage.ts)
 						if (lastIndex !== -1) {
+							const existing = prevState.dietcodeMessages[lastIndex]
+							if (
+								existing &&
+								existing.text === partialMessage.text &&
+								existing.partial === partialMessage.partial &&
+								existing.commandOutput === partialMessage.commandOutput &&
+								existing.commandCompleted === partialMessage.commandCompleted
+							) {
+								return prevState
+							}
 							const newDietCodeMessages = [...prevState.dietcodeMessages]
 							newDietCodeMessages[lastIndex] = partialMessage
 							return { ...prevState, dietcodeMessages: newDietCodeMessages }

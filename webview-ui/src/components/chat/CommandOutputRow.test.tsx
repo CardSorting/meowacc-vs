@@ -162,4 +162,25 @@ describe("terminal command presentation", () => {
 		await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("File no longer exists"))
 		expect(FileServiceClient.openFile).toHaveBeenCalledWith(expect.objectContaining({ value: "/tmp/build log.txt" }))
 	})
+	it("pauses and resumes live command output follow when user scrolls up", () => {
+		render(
+			<CommandOutputContent
+				isContainerExpanded
+				isLive
+				isOutputFullyExpanded={false}
+				onToggle={() => {}}
+				output={"line1\nline2\nline3\nline4\nline5\nline6\nline7"}
+			/>,
+		)
+		const scroller = screen.getByTestId("command-output-scroller")
+		Object.defineProperty(scroller, "scrollHeight", { value: 300, configurable: true })
+		Object.defineProperty(scroller, "clientHeight", { value: 75, configurable: true })
+		Object.defineProperty(scroller, "scrollTop", { value: 0, writable: true, configurable: true })
+		fireEvent.scroll(scroller)
+
+		const followBtn = screen.getByTestId("command-follow-btn")
+		expect(followBtn).toHaveTextContent("Follow output")
+		fireEvent.click(followBtn)
+		expect(screen.queryByTestId("command-follow-btn")).not.toBeInTheDocument()
+	})
 })
