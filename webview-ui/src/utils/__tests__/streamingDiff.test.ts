@@ -1,5 +1,6 @@
 /** [LAYER: UI] */
 import { describe, expect, it } from "vitest"
+import { summarizeDiffIntent } from "../diffIntentSummary"
 import {
 	compressDiffPreview,
 	compressParsedDiffLines,
@@ -205,5 +206,24 @@ describe("streamingDiff engine", () => {
 			["Engine", "Component", 1],
 			["tick", "Action", 2],
 		])
+	})
+
+	it("synthesizes plain-English diff intent narratives for single-file, symbol, new-file, and multi-file diffs", () => {
+		const single = summarizeDiffIntent(parseUnifiedDiffLines(SAMPLE_DIFF), { filePath: "src/app.ts" })
+		expect(single.verb).toBe("Replaced")
+		expect(single.headline).toContain("run")
+		expect(single.lineRangeLabel).toBe("L11–L12")
+
+		const addedOnly = summarizeDiffIntent(
+			parseUnifiedDiffLines("--- a/src/new.ts\n+++ b/src/new.ts\n@@ -0,0 +1,2 @@\n+export function greet() {}\n+return 1"),
+			{ filePath: "src/new.ts", isNewFile: true },
+		)
+		expect(addedOnly.verb).toBe("Created")
+		expect(addedOnly.headline).toContain("Created new.ts with greet")
+
+		const multi = summarizeDiffIntent(parseUnifiedDiffLines(SAMPLE_DIFF), {
+			files: ["src/a.ts", "src/b.ts", "src/c.ts"],
+		})
+		expect(multi.headline).toContain("Updated 3 files (a.ts, b.ts, c.ts)")
 	})
 })

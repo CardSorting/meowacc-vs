@@ -2,11 +2,24 @@
 import { canSendSteeringMessage } from "@shared/agentActivity"
 import type { DietCodeAsk, DietCodeMessage, DietCodeSayTool } from "@shared/ExtensionMessage"
 import { StringRequest } from "@shared/proto/dietcode/common"
-import { Brain, Check, CornerDownLeft, FileDiff, MessageSquare, OctagonX, Pencil, PenLine, Search, Terminal } from "lucide-react"
-import { memo, useCallback, useEffect, useState } from "react"
+import {
+	Brain,
+	Check,
+	CornerDownLeft,
+	FastForward,
+	FileDiff,
+	MessageSquare,
+	OctagonX,
+	Pencil,
+	PenLine,
+	Search,
+	Terminal,
+} from "lucide-react"
+import { memo, useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { cleanPathPrefix } from "@/components/common/CodeAccordian"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
+import { diffPlaybackQueue } from "@/utils/diffPlaybackQueue"
 import { safeJsonParse } from "@/utils/safeJson"
 import { parseDiffSummary } from "@/utils/streamingDiff"
 
@@ -337,8 +350,82 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 		return () => clearInterval(timer)
 	}, [state.isActive, state.phase, state.startedAt])
 
+	const queueSnap = useSyncExternalStore(
+		diffPlaybackQueue.subscribe,
+		diffPlaybackQueue.getSnapshot,
+		diffPlaybackQueue.getSnapshot,
+	)
+	const hasBufferedQueue = queueSnap.totalCount > 0 && queueSnap.activeItem !== null
+
 	if (!state.isActive) {
-		return null
+		if (!hasBufferedQueue || !queueSnap.activeItem) {
+			return null
+		}
+		const activeItem = queueSnap.activeItem
+		const currentNum = queueSnap.completedInBatch + 1
+		const totalNum = Math.max(currentNum, queueSnap.batchTotal)
+		const shortActiveFile = activeItem.label.split("/").pop() || activeItem.label
+		return (
+			<div
+				aria-live="polite"
+				className="flex flex-col border-b border-border/20 bg-lumi/[0.05] text-[11px] select-none transition-colors duration-200 overflow-hidden"
+				data-testid="live-loop-playback-director"
+				role="status">
+				<div aria-hidden className="lumi-stream-bar" />
+				<div className="flex items-center justify-between gap-2 px-3 py-1.5 min-w-0">
+					<div className="flex items-center gap-1.5 min-w-0 flex-1">
+						<span aria-hidden className="lumi-cadence-bars shrink-0">
+							<span className="lumi-cadence-bar bg-emerald-500 dark:bg-emerald-400" />
+							<span className="lumi-cadence-bar bg-emerald-500 dark:bg-emerald-400" />
+							<span className="lumi-cadence-bar bg-emerald-500 dark:bg-emerald-400" />
+						</span>
+						<FileDiff aria-hidden className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+						<span className="font-medium text-foreground/90 shrink-0" data-testid="live-loop-playback-label">
+							{totalNum > 1 ? `Streaming change ${currentNum} of ${totalNum}` : "Streaming change"}
+						</span>
+						<span className="truncate font-mono text-[10px] text-muted-foreground min-w-0" title={activeItem.label}>
+							{shortActiveFile}
+						</span>
+						{(activeItem.added > 0 || activeItem.removed > 0) && (
+							<span className="inline-flex items-center gap-1 font-mono text-[10px] tabular-nums shrink-0">
+								{activeItem.added > 0 && (
+									<span className="text-emerald-700 dark:text-emerald-400">+{activeItem.added}</span>
+								)}
+								{activeItem.removed > 0 && (
+									<span className="text-red-700 dark:text-red-400">-{activeItem.removed}</span>
+								)}
+							</span>
+						)}
+						{queueSnap.queuedCount > 0 && (
+							<span className="text-[10px] text-muted-foreground shrink-0 tabular-nums">
+								· {queueSnap.queuedCount} queued
+							</span>
+						)}
+					</div>
+					<div className="flex items-center gap-1 shrink-0">
+						<button
+							className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 bg-lumi/12 dark:bg-lumi-cyan/12 border border-lumi/35 dark:border-lumi-cyan/35 text-[10px] text-lumi dark:text-lumi-cyan hover:bg-lumi/20 dark:hover:bg-lumi-cyan/22 cursor-pointer transition-colors"
+							data-testid="live-loop-skip-btn"
+							onClick={() => diffPlaybackQueue.skipActive()}
+							title="Skip current diff animation"
+							type="button">
+							<FastForward aria-hidden className="size-2.5" />
+							<span>{queueSnap.queuedCount > 0 ? "Next" : "Skip"}</span>
+						</button>
+						{queueSnap.totalCount > 1 && (
+							<button
+								className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 bg-transparent border border-border/35 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
+								data-testid="live-loop-skip-all-btn"
+								onClick={() => diffPlaybackQueue.skipAll()}
+								title="Reveal all buffered diffs immediately"
+								type="button">
+								<span>Skip all</span>
+							</button>
+						)}
+					</div>
+				</div>
+			</div>
+		)
 	}
 
 	const isAwaiting = state.phase === "awaiting_user"
@@ -422,6 +509,17 @@ export const LiveLoopBanner = memo(({ state, onFocusSteer, onStop, recentSteerNo
 							<Check aria-hidden className="size-2.5 shrink-0" />
 							<span className="truncate">Steered</span>
 						</span>
+					)}
+					{hasBufferedQueue && queueSnap.totalCount > 1 && (
+						<button
+							className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-transparent border border-border/35 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
+							data-testid="live-loop-skip-all-btn"
+							onClick={() => diffPlaybackQueue.skipAll()}
+							title="Reveal all queued diffs immediately"
+							type="button">
+							<FastForward aria-hidden className="size-2.5" />
+							<span>Skip {queueSnap.totalCount} diffs</span>
+						</button>
 					)}
 					{state.canSteer && (
 						<button

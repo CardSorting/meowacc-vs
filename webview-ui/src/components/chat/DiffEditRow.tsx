@@ -128,15 +128,19 @@ const FileBlock = memo<{
 		const reduceMotion = prefersReducedMotion()
 
 		const targetRevealText = useMemo(() => file.lines.join("\n"), [file.lines])
-		const { revealedLen, isAnimating, justSettled, skipPlayback, replayPlayback } = useBufferedDiffPlayback({
-			rowId: `diff-edit-${rowKey}`,
-			targetRevealText,
-			isLive: isStreaming,
-			isFreshArrival,
-			reduceMotion,
-			paused: !followingOutput,
-		})
-		const isActiveStream = isStreaming || isAnimating
+		const { revealedLen, isAnimating, isQueued, batchPosition, batchTotal, justSettled, skipPlayback, skipAllPlayback, playNow, replayPlayback } =
+			useBufferedDiffPlayback({
+				rowId: `diff-edit-${rowKey}`,
+				targetRevealText,
+				isLive: isStreaming,
+				isFreshArrival,
+				reduceMotion,
+				paused: !followingOutput,
+				label: file.path,
+				addedCount: file.additions,
+				removedCount: file.deletions,
+			})
+		const isActiveStream = (isStreaming || isAnimating) && !isQueued
 
 		const visibleLines = useMemo(() => {
 			if (!isAnimating) return file.lines
@@ -317,7 +321,7 @@ const FileBlock = memo<{
 								<span>Skip</span>
 							</button>
 						)}
-						{!isActiveStream && !reduceMotion && file.lines.length > 0 && (
+						{!isActiveStream && !isQueued && !reduceMotion && file.lines.length > 0 && (
 							<button
 								aria-label="Replay diff stream"
 								className="p-1 bg-transparent border-0 hover:bg-description/20 rounded-xs transition-colors cursor-pointer text-description hover:text-foreground"
@@ -362,25 +366,46 @@ const FileBlock = memo<{
 					) : (
 						<div aria-hidden className="lumi-stream-bar" />
 					))}
-				{isExpanded && (
-					<div
-						className="lumi-thin-scroll border-t border-code-block-background max-h-80 overflow-y-auto overflow-x-auto"
-						onScroll={handleScroll}
-						ref={scrollContainerRef}>
-						<div className="font-mono text-xs w-max min-w-full">
-							{visibleLines.map((line, index) => (
-								<DiffLine
-									highlights={intraLineMap.get(index)}
-									isStreaming={isActiveStream}
-									isWriteHead={isActiveStream && index === visibleLines.length - 1}
-									key={index}
-									line={line}
-									lineNumber={lineNumbers?.[index]}
-								/>
-							))}
+				{isExpanded &&
+					(isQueued ? (
+						<div className="flex items-center justify-between gap-2 border-t border-code-block-background px-2.5 py-2 text-[11px] text-muted-foreground">
+							<span>
+								Queued in stream buffer{batchTotal > 1 ? ` (#${batchPosition} of ${batchTotal})` : ""}
+							</span>
+							<div className="flex items-center gap-1">
+								<button
+									className="rounded border border-lumi/40 dark:border-lumi-cyan/40 bg-lumi/10 dark:bg-lumi-cyan/10 px-1.5 py-0.5 text-[10px] text-lumi dark:text-lumi-cyan cursor-pointer"
+									onClick={playNow}
+									type="button">
+									Play now
+								</button>
+								<button
+									className="rounded border border-border/40 bg-transparent px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground cursor-pointer"
+									onClick={skipAllPlayback}
+									type="button">
+									Skip all
+								</button>
+							</div>
 						</div>
-					</div>
-				)}
+					) : (
+						<div
+							className="lumi-thin-scroll border-t border-code-block-background max-h-80 overflow-y-auto overflow-x-auto"
+							onScroll={handleScroll}
+							ref={scrollContainerRef}>
+							<div className="font-mono text-xs w-max min-w-full">
+								{visibleLines.map((line, index) => (
+									<DiffLine
+										highlights={intraLineMap.get(index)}
+										isStreaming={isActiveStream}
+										isWriteHead={isActiveStream && index === visibleLines.length - 1}
+										key={index}
+										line={line}
+										lineNumber={lineNumbers?.[index]}
+									/>
+								))}
+							</div>
+						</div>
+					))}
 			</div>
 		)
 	},
@@ -447,12 +472,13 @@ const DiffLine = memo<{
 	return (
 		<div
 			className={cn(
-				"flex text-xs font-mono",
-				isAddition && "bg-emerald-500/[0.11]",
-				isDeletion && "bg-red-500/[0.11]",
+				"flex text-xs font-mono border-l-2",
+				isAddition && "border-emerald-500/75 bg-emerald-500/[0.11]",
+				isDeletion && "border-red-500/75 bg-red-500/[0.11]",
+				!isAddition && !isDeletion && "border-transparent",
 				isStreaming && isAddition && "lumi-diff-line-live-add",
 				isStreaming && isDeletion && "lumi-diff-line-live-del",
-				isWriteHead && "bg-lumi-cyan/[0.14]",
+				isWriteHead && "border-lumi dark:border-lumi-cyan bg-lumi-cyan/[0.14]",
 			)}>
 			{showLineNumberColumn && (
 				<span

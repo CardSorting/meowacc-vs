@@ -92,12 +92,16 @@ export function translateActivityToMessage(
 
 	if (isDiffPreview || isCodeOrDraftPreview) {
 		const toolPath = activity.metadata?.files?.[0] ?? (isDiffPreview ? "Workspace edit" : "")
+		const cleanActivityMessage = activity.message?.trim()
 		const toolPayload: Record<string, unknown> = {
 			tool: isDiffPreview ? "editedExistingFile" : mapToolSayType(itemType, operation),
 			path: toolPath,
 			content: contentText,
 			previewKind,
 			activityId: activity.activityId,
+			...(cleanActivityMessage && cleanActivityMessage !== activity.preview?.text?.trim()
+				? { activityMessage: cleanActivityMessage }
+				: {}),
 			...(typeof activity.sequence === "number" ? { sequence: activity.sequence } : {}),
 			...(activity.metadata?.scope === "turn" ? { isDraftStream: true } : {}),
 			...(activity.preview?.limited ? { previewLimited: true } : {}),

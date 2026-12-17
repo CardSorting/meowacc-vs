@@ -122,6 +122,7 @@ describe("processRuntimeEvent partial activity batching", () => {
 		const byTs = new Map(postedPartials.map((m) => [m.ts, m]))
 		expect(byTs.get(1001)?.text).toBe("Step 1 -> Step 2 -> Step 3")
 		expect(byTs.get(1002)?.text).toContain("+c")
+		expect(byTs.get(1002)?.text).toContain('"activityMessage":"Editing"')
 	})
 })
 

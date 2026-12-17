@@ -1,5 +1,6 @@
 /** [LAYER: UI] */
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { diffPlaybackQueue } from "@/utils/diffPlaybackQueue"
 import { nextBufferedRevealOffset, streamingDiffRevealTracker } from "@/utils/streamingDiff"
 
 interface UseBufferedDiffPlaybackOptions {
@@ -9,26 +10,36 @@ interface UseBufferedDiffPlaybackOptions {
 	isFreshArrival: boolean
 	reduceMotion: boolean
 	paused: boolean
+	label?: string
+	addedCount?: number
+	removedCount?: number
 }
 
 interface BufferedDiffPlaybackState {
 	revealedLen: number
 	isAnimating: boolean
 	isBufferedReplay: boolean
+	isQueued: boolean
+	queueIndex: number
+	queueTotal: number
+	batchPosition: number
+	batchTotal: number
 	justSettled: boolean
 	progressPct: number
 	skipPlayback: () => void
+	skipAllPlayback: () => void
+	playNow: () => void
 	replayPlayback: () => void
 }
 
 const FRAME_TICK_MS = 34
-const NEWLINE_BEAT_MS = 58
+const NEWLINE_BEAT_MS = 64
 const SETTLE_DURATION_MS = 1800
 
 /**
- * Decouples UI diff animation from backend execution speed: holds incoming diffs in a UI buffer
- * and plays them out as a smooth, human-readable simulated real-time diff stream even after
- * the backend has already finished applying the patch.
+ * Decouples UI diff animation from backend execution speed: holds incoming diffs in a coordinated
+ * FIFO UI playback queue and streams them one-by-one at a human-readable pace even after the
+ * backend has already finished applying multiple patches.
  */
 export function useBufferedDiffPlayback({
 	rowId,
@@ -37,17 +48,21 @@ export function useBufferedDiffPlayback({
 	isFreshArrival,
 	reduceMotion,
 	paused,
+	label,
+	addedCount = 0,
+	removedCount = 0,
 }: UseBufferedDiffPlaybackOptions): BufferedDiffPlaybackState {
 	const totalChars = targetRevealText.length
+	const hasContent = totalChars > 0
 
 	const [playbackActive, setPlaybackActive] = useState<boolean>(() => {
-		if (reduceMotion || totalChars === 0) return false
+		if (reduceMotion || !hasContent) return false
 		if (streamingDiffRevealTracker.hasCompleted(rowId)) return false
 		return isLive || isFreshArrival
 	})
 
 	const [revealedLen, setRevealedLen] = useState<number>(() => {
-		if (reduceMotion || totalChars === 0 || streamingDiffRevealTracker.hasCompleted(rowId)) {
+		if (reduceMotion || !hasContent || streamingDiffRevealTracker.hasCompleted(rowId)) {
 			return totalChars
 		}
 		if (!isLive && !isFreshArrival) {
@@ -62,6 +77,12 @@ export function useBufferedDiffPlayback({
 	const wasAnimatingRef = useRef(playbackActive)
 	const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+	const queueSnap = useSyncExternalStore(
+		diffPlaybackQueue.subscribe,
+		diffPlaybackQueue.getSnapshot,
+		diffPlaybackQueue.getSnapshot,
+	)
+
 	const triggerSettlePulse = useCallback(() => {
 		setJustSettled(true)
 		if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
@@ -71,48 +92,104 @@ export function useBufferedDiffPlayback({
 		}, SETTLE_DURATION_MS)
 	}, [])
 
+	const forceCompleteLocal = useCallback(() => {
+		streamingDiffRevealTracker.record(rowId, totalChars)
+		streamingDiffRevealTracker.markCompleted(rowId)
+		setRevealedLen(totalChars)
+		setPlaybackActive(false)
+		if (!isLive) {
+			triggerSettlePulse()
+		}
+	}, [isLive, rowId, totalChars, triggerSettlePulse])
+
+	const forceCompleteRef = useRef(forceCompleteLocal)
+	forceCompleteRef.current = forceCompleteLocal
+
+	const stableForceSkip = useCallback(() => {
+		forceCompleteRef.current()
+	}, [])
+
 	// Activate buffered playback if a live or freshly arrived row receives content before completion
 	useEffect(() => {
 		if (reduceMotion) {
 			setPlaybackActive(false)
 			setRevealedLen(totalChars)
 			streamingDiffRevealTracker.record(rowId, totalChars)
-			if (!isLive && totalChars > 0) {
+			if (!isLive && hasContent) {
 				streamingDiffRevealTracker.markCompleted(rowId)
 			}
 			return
 		}
-		if ((isLive || isFreshArrival) && !streamingDiffRevealTracker.hasCompleted(rowId) && totalChars > 0) {
+		if ((isLive || isFreshArrival) && !streamingDiffRevealTracker.hasCompleted(rowId) && hasContent) {
 			const prev = streamingDiffRevealTracker.get(rowId) ?? 0
 			if (prev < totalChars) {
 				setRevealedLen(prev)
 				setPlaybackActive(true)
 			}
 		}
-	}, [isFreshArrival, isLive, reduceMotion, rowId, totalChars])
+	}, [hasContent, isFreshArrival, isLive, reduceMotion, rowId, totalChars])
+
+	// Register/unregister in the global FIFO playback queue strictly when playback lifecycle starts/ends
+	useEffect(() => {
+		if (reduceMotion || !playbackActive || !hasContent) {
+			diffPlaybackQueue.unregister(rowId)
+			return
+		}
+		diffPlaybackQueue.enqueue({
+			rowId,
+			label,
+			added: addedCount,
+			removed: removedCount,
+			onForceSkip: stableForceSkip,
+		})
+		return () => {
+			diffPlaybackQueue.unregister(rowId)
+		}
+		// Metadata updates are handled in-place by the separate metadata effect below so queue order never shifts
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [hasContent, playbackActive, reduceMotion, rowId, stableForceSkip])
+
+	// Keep queue display metadata (label, +N / -M) fresh without disturbing FIFO ordering
+	useEffect(() => {
+		if (reduceMotion || !playbackActive || !hasContent) return
+		diffPlaybackQueue.enqueue({
+			rowId,
+			label,
+			added: addedCount,
+			removed: removedCount,
+			onForceSkip: stableForceSkip,
+		})
+	}, [addedCount, hasContent, label, playbackActive, reduceMotion, removedCount, rowId, stableForceSkip])
 
 	// When reduceMotion is enabled (instant reveal), still trigger the settle badge on live -> completed
 	useEffect(() => {
 		if (wasLiveRef.current && !isLive && reduceMotion) {
-			if (totalChars > 0) {
+			if (hasContent) {
 				streamingDiffRevealTracker.markCompleted(rowId)
 			}
 			triggerSettlePulse()
 		}
 		wasLiveRef.current = isLive
-	}, [isLive, reduceMotion, rowId, totalChars, triggerSettlePulse])
+	}, [hasContent, isLive, reduceMotion, rowId, triggerSettlePulse])
 
-	// Frame-paced buffered playback loop (continues smoothly past backend completion until buffer drains)
+	const queueIndex = queueSnap.items.findIndex((item) => item.rowId === rowId)
+	const isQueued =
+		!reduceMotion &&
+		playbackActive &&
+		hasContent &&
+		(queueIndex > 0 || (queueIndex === -1 && queueSnap.activeRowId !== null && queueSnap.activeRowId !== rowId))
+
+	// Frame-paced buffered playback loop — runs strictly for the active head of the FIFO queue
 	useEffect(() => {
 		if (reduceMotion || !playbackActive) {
 			const awaitingBufferActivation =
-				!reduceMotion && (isLive || isFreshArrival) && !streamingDiffRevealTracker.hasCompleted(rowId) && totalChars > 0
+				!reduceMotion && (isLive || isFreshArrival) && !streamingDiffRevealTracker.hasCompleted(rowId) && hasContent
 			if (!playbackActive && !awaitingBufferActivation) {
 				setRevealedLen(totalChars)
 			}
 			return
 		}
-		if (paused) {
+		if (paused || isQueued) {
 			return
 		}
 		const prev = streamingDiffRevealTracker.get(rowId) ?? 0
@@ -120,8 +197,9 @@ export function useBufferedDiffPlayback({
 
 		if (current >= totalChars) {
 			setRevealedLen(totalChars)
-			if (!isLive && totalChars > 0) {
+			if (!isLive && hasContent) {
 				streamingDiffRevealTracker.markCompleted(rowId)
+				diffPlaybackQueue.finish(rowId)
 				setPlaybackActive(false)
 				if (wasAnimatingRef.current) {
 					triggerSettlePulse()
@@ -141,6 +219,7 @@ export function useBufferedDiffPlayback({
 			if (current >= totalChars) {
 				if (!isLive) {
 					streamingDiffRevealTracker.markCompleted(rowId)
+					diffPlaybackQueue.finish(rowId)
 					setPlaybackActive(false)
 					triggerSettlePulse()
 				}
@@ -173,7 +252,19 @@ export function useBufferedDiffPlayback({
 		}
 		rafId = window.requestAnimationFrame(tick)
 		return () => window.cancelAnimationFrame(rafId)
-	}, [isFreshArrival, isLive, paused, playbackActive, reduceMotion, rowId, targetRevealText, totalChars, triggerSettlePulse])
+	}, [
+		hasContent,
+		isFreshArrival,
+		isLive,
+		isQueued,
+		paused,
+		playbackActive,
+		reduceMotion,
+		rowId,
+		targetRevealText,
+		totalChars,
+		triggerSettlePulse,
+	])
 
 	useEffect(() => {
 		wasAnimatingRef.current = playbackActive
@@ -186,34 +277,48 @@ export function useBufferedDiffPlayback({
 	}, [])
 
 	const skipPlayback = useCallback(() => {
-		streamingDiffRevealTracker.record(rowId, totalChars)
-		streamingDiffRevealTracker.markCompleted(rowId)
-		setRevealedLen(totalChars)
-		setPlaybackActive(false)
-		if (!isLive) {
-			triggerSettlePulse()
-		}
-	}, [isLive, rowId, totalChars, triggerSettlePulse])
+		diffPlaybackQueue.finish(rowId)
+		forceCompleteLocal()
+	}, [forceCompleteLocal, rowId])
+
+	const skipAllPlayback = useCallback(() => {
+		diffPlaybackQueue.skipAll()
+	}, [])
+
+	const playNow = useCallback(() => {
+		diffPlaybackQueue.promote(rowId)
+	}, [rowId])
 
 	const replayPlayback = useCallback(() => {
-		if (totalChars === 0) return
+		if (!hasContent) return
 		streamingDiffRevealTracker.resetRow(rowId)
 		setJustSettled(false)
 		setRevealedLen(0)
 		setPlaybackActive(true)
-	}, [rowId, totalChars])
+	}, [hasContent, rowId])
 
-	const isAnimating = !reduceMotion && playbackActive && revealedLen < totalChars
+	const isAnimating = !reduceMotion && playbackActive && !isQueued && revealedLen < totalChars
 	const isBufferedReplay = !isLive && isAnimating
 	const progressPct = totalChars > 0 ? Math.min(100, Math.round((revealedLen / totalChars) * 100)) : 100
+	const queueTotal = queueSnap.totalCount
+	const batchTotal = queueSnap.batchTotal
+	const batchPosition =
+		queueIndex >= 0 ? queueSnap.completedInBatch + queueIndex + 1 : batchTotal > 0 ? batchTotal : 0
 
 	return {
-		revealedLen: isAnimating ? revealedLen : totalChars,
+		revealedLen: isAnimating || isQueued ? revealedLen : totalChars,
 		isAnimating,
 		isBufferedReplay,
+		isQueued,
+		queueIndex,
+		queueTotal,
+		batchPosition,
+		batchTotal,
 		justSettled,
 		progressPct,
 		skipPlayback,
+		skipAllPlayback,
+		playNow,
 		replayPlayback,
 	}
 }

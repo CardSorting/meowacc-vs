@@ -1,7 +1,8 @@
 /** [LAYER: UI] */
-import { ChevronRight, MessageSquarePlus } from "lucide-react"
+import { ChevronRight, Clock, FastForward, MessageSquarePlus, Play } from "lucide-react"
 import { memo, useMemo } from "react"
 import { cn } from "@/lib/utils"
+import type { DiffIntentSummary } from "@/utils/diffIntentSummary"
 import type { IntraLineRange } from "@/utils/intraLineDiff"
 import type { ParsedUnifiedDiffLine } from "@/utils/streamingDiff"
 
@@ -284,15 +285,15 @@ export const StreamingDiffLineRow = memo<{
 	return (
 		<div
 			className={cn(
-				"group/line flex items-stretch px-1.5 py-0.5 transition-colors duration-150",
+				"group/line flex items-stretch border-l-2 px-1.5 py-0.5 transition-colors duration-150",
 				wrapLines ? "whitespace-pre-wrap break-words" : "whitespace-pre",
-				line.kind === "add" && "bg-emerald-500/[0.11] text-emerald-900 dark:text-emerald-200",
-				line.kind === "del" && "bg-red-500/[0.11] text-red-900 dark:text-red-200",
-				line.kind === "context" && "text-foreground/80",
+				line.kind === "add" && "border-emerald-500/75 bg-emerald-500/[0.11] text-emerald-900 dark:text-emerald-200",
+				line.kind === "del" && "border-red-500/75 bg-red-500/[0.11] text-red-900 dark:text-red-200",
+				line.kind === "context" && "border-transparent text-foreground/80",
 				isLive && line.kind === "add" && "lumi-diff-line-live-add",
 				isLive && line.kind === "del" && "lumi-diff-line-live-del",
 				isLive && line.kind === "context" && "lumi-diff-line-live-ctx",
-				isWriteHead && "bg-lumi-cyan/[0.14]",
+				isWriteHead && "border-lumi dark:border-lumi-cyan bg-lumi-cyan/[0.14]",
 			)}>
 			{hasLineNumbers &&
 				(lineNumDisplay !== undefined && targetPath !== "Workspace edit" ? (
@@ -355,3 +356,100 @@ export const StreamingDiffLineRow = memo<{
 })
 
 StreamingDiffLineRow.displayName = "StreamingDiffLineRow"
+
+const VERB_PILL_CLASSES: Record<DiffIntentSummary["verb"], string> = {
+	Created: "bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300",
+	Added: "bg-emerald-500/15 border-emerald-500/35 text-emerald-700 dark:text-emerald-300",
+	Removed: "bg-red-500/15 border-red-500/35 text-red-700 dark:text-red-300",
+	Replaced: "bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300",
+	Updated: "bg-lumi/12 dark:bg-lumi-cyan/12 border-lumi/35 dark:border-lumi-cyan/35 text-lumi dark:text-lumi-cyan",
+}
+
+export const DiffNarrativeBanner = memo<{
+	intent: DiffIntentSummary
+	activityMessage?: string
+	isActive?: boolean
+}>(({ intent, activityMessage, isActive = false }) => {
+	const cleanMsg = activityMessage?.trim()
+	const primaryText =
+		cleanMsg && cleanMsg.length > 0 && cleanMsg.length <= 120 && !cleanMsg.includes("\n") && !cleanMsg.startsWith("@@")
+			? cleanMsg
+			: intent.headline
+	const showSecondary = Boolean(cleanMsg && primaryText === cleanMsg && intent.headline && intent.headline !== cleanMsg)
+
+	return (
+		<div
+			className={cn(
+				"flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-border/20 text-[11px] font-sans transition-colors",
+				isActive ? "bg-lumi/[0.04] dark:bg-lumi-cyan/[0.05]" : "bg-background/30",
+			)}
+			data-testid="streaming-diff-narrative">
+			<div className="flex items-center gap-1.5 min-w-0">
+				<span
+					className={cn(
+						"inline-flex items-center rounded border px-1.5 py-0 text-[9px] font-semibold uppercase tracking-wider shrink-0",
+						VERB_PILL_CLASSES[intent.verb],
+					)}
+					data-testid="streaming-diff-verb">
+					{intent.verb}
+				</span>
+				<span className="truncate font-medium text-foreground/90" title={primaryText}>
+					{primaryText}
+				</span>
+				{showSecondary && (
+					<span className="hidden sm:inline truncate text-[10px] text-muted-foreground">· {intent.headline}</span>
+				)}
+			</div>
+			<div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+				{intent.lineRangeLabel && <span data-testid="streaming-diff-line-range">{intent.lineRangeLabel}</span>}
+				{intent.hunkCount > 1 && (
+					<span>
+						· {intent.hunkCount} {intent.hunkCount === 1 ? "hunk" : "hunks"}
+					</span>
+				)}
+			</div>
+		</div>
+	)
+})
+
+DiffNarrativeBanner.displayName = "DiffNarrativeBanner"
+
+export const QueuedDiffPreview = memo<{
+	batchPosition: number
+	batchTotal: number
+	onPlayNow: () => void
+	onSkipAll: () => void
+}>(({ batchPosition, batchTotal, onPlayNow, onSkipAll }) => (
+	<div
+		className="flex items-center justify-between gap-2 px-2.5 py-2 bg-background/20 text-[11px] font-sans text-muted-foreground"
+		data-testid="streaming-diff-queued-preview">
+		<div className="flex items-center gap-1.5 min-w-0">
+			<Clock aria-hidden className="size-3 shrink-0 text-lumi/80 dark:text-lumi-cyan/80" />
+			<span className="truncate">
+				Buffered in stream queue{batchTotal > 1 ? ` (#${batchPosition} of ${batchTotal})` : ""} — streams next automatically
+			</span>
+		</div>
+		<div className="flex items-center gap-1 shrink-0">
+			<button
+				className="inline-flex items-center gap-0.5 rounded border border-lumi/40 dark:border-lumi-cyan/40 bg-lumi/10 dark:bg-lumi-cyan/10 px-1.5 py-0.5 text-[10px] font-medium text-lumi dark:text-lumi-cyan hover:bg-lumi/20 dark:hover:bg-lumi-cyan/20 cursor-pointer transition-colors"
+				data-testid="streaming-diff-play-now-btn"
+				onClick={onPlayNow}
+				title="Stream this diff right now"
+				type="button">
+				<Play aria-hidden className="size-2.5" />
+				<span>Play now</span>
+			</button>
+			<button
+				className="inline-flex items-center gap-0.5 rounded border border-border/40 bg-transparent px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
+				data-testid="streaming-diff-skip-all-btn"
+				onClick={onSkipAll}
+				title="Reveal all buffered diffs immediately"
+				type="button">
+				<FastForward aria-hidden className="size-2.5" />
+				<span>Skip all</span>
+			</button>
+		</div>
+	</div>
+))
+
+QueuedDiffPreview.displayName = "QueuedDiffPreview"

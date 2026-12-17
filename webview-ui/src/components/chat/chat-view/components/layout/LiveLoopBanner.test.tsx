@@ -1,13 +1,18 @@
 /** [LAYER: UI] */
 import type { DietCodeMessage } from "@shared/ExtensionMessage"
-import { fireEvent, render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { act, fireEvent, render, screen } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import QuotedMessagePreview from "@/components/chat/QuotedMessagePreview"
+import { diffPlaybackQueue } from "@/utils/diffPlaybackQueue"
 import type { ChatState, MessageHandlers } from "../../types/chatTypes"
 import { ActionButtons } from "./ActionButtons"
 import { deriveLiveLoopState, LiveLoopBanner } from "./LiveLoopBanner"
 
 describe("LiveLoopBanner", () => {
+	beforeEach(() => {
+		diffPlaybackQueue.clear()
+	})
+
 	it("derives live editing state with diff stats and steering enabled", () => {
 		const messages: DietCodeMessage[] = [
 			{ ts: 1000, type: "say", say: "task", text: "Fix parser" },
@@ -212,5 +217,34 @@ describe("LiveLoopBanner", () => {
 		)
 		fireEvent.keyDown(window, { key: "Escape" })
 		expect(executeButtonAction).toHaveBeenCalledWith("cancel", undefined, undefined, undefined)
+	})
+
+	it("renders the playback director when buffered diffs are streaming after backend completion and supports Skip all", () => {
+		const idleMessages: DietCodeMessage[] = [
+			{ ts: 1, type: "say", say: "task", text: "Update auth" },
+			{ ts: 2, type: "say", say: "completion_result", text: "All done.", partial: false },
+		]
+		const skipA = vi.fn()
+		const skipB = vi.fn()
+		diffPlaybackQueue.enqueue({ rowId: "q1", label: "src/auth.ts", added: 8, removed: 2, onForceSkip: skipA })
+		diffPlaybackQueue.enqueue({ rowId: "q2", label: "src/ui.ts", added: 4, removed: 0, onForceSkip: skipB })
+
+		const idleState = deriveLiveLoopState(idleMessages)
+		expect(idleState.isActive).toBe(false)
+
+		render(<LiveLoopBanner onFocusSteer={vi.fn()} onStop={vi.fn()} state={idleState} />)
+
+		const director = screen.getByTestId("live-loop-playback-director")
+		expect(director).toHaveTextContent("Streaming change 1 of 2")
+		expect(director).toHaveTextContent("auth.ts")
+		expect(director).toHaveTextContent("+8")
+		expect(director).toHaveTextContent("1 queued")
+
+		act(() => {
+			fireEvent.click(screen.getByTestId("live-loop-skip-all-btn"))
+		})
+		expect(skipA).toHaveBeenCalledTimes(1)
+		expect(skipB).toHaveBeenCalledTimes(1)
+		expect(screen.queryByTestId("live-loop-playback-director")).not.toBeInTheDocument()
 	})
 })

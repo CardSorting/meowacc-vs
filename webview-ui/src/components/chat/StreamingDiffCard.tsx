@@ -1,21 +1,9 @@
 /** [LAYER: UI] */
 import { StringRequest } from "@shared/proto/dietcode/common"
-import {
-	Check,
-	ChevronDown,
-	ChevronUp,
-	Copy,
-	FastForward,
-	Filter,
-	Maximize2,
-	Minimize2,
-	RotateCcw,
-	SquareArrowOutUpRightIcon,
-	WrapText,
-} from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
+import { summarizeDiffIntent } from "@/utils/diffIntentSummary"
 import { prefersReducedMotion } from "@/utils/motion"
 import {
 	compressParsedDiffLines,
@@ -24,11 +12,13 @@ import {
 	parseUnifiedDiffLines,
 	sliceParsedDiffLines,
 } from "@/utils/streamingDiff"
+import { StreamingDiffHeader } from "./StreamingDiffHeader"
 import {
-	ChangeProportionBar,
+	DiffNarrativeBanner,
 	extractConciseSymbolName,
 	type FileDiffPillStat,
 	MultiFileJumpBar,
+	QueuedDiffPreview,
 	StreamingDiffHunkRow,
 	StreamingDiffLineRow,
 	type TouchedSymbolItem,
@@ -40,6 +30,8 @@ interface StreamingDiffCardProps {
 	rowId: string
 	diffText: string
 	filePath?: string
+	activityMessage?: string
+	isNewFile?: boolean
 	isLive?: boolean
 	isFreshArrival?: boolean
 	isDraftStream?: boolean
@@ -60,6 +52,8 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		rowId,
 		diffText,
 		filePath,
+		activityMessage,
+		isNewFile = false,
 		isLive = false,
 		isFreshArrival = false,
 		isDraftStream = false,
@@ -173,13 +167,33 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		)
 		const totalRevealChars = targetRevealText.length
 
+		const intentSummary = useMemo(
+			() =>
+				previewKind === "diff"
+					? summarizeDiffIntent(fullParsedLines, {
+							filePath: displayPath,
+							files: summary.files,
+							isNewFile,
+							totalAdded: totalAddedCount,
+							totalRemoved: totalRemovedCount,
+						})
+					: null,
+			[displayPath, fullParsedLines, isNewFile, previewKind, summary.files, totalAddedCount, totalRemovedCount],
+		)
+
 		const {
 			revealedLen,
 			isAnimating,
 			isBufferedReplay,
+			isQueued,
+			queueTotal,
+			batchPosition,
+			batchTotal,
 			justSettled,
 			progressPct,
 			skipPlayback,
+			skipAllPlayback,
+			playNow,
 			replayPlayback,
 		} = useBufferedDiffPlayback({
 			rowId,
@@ -188,9 +202,12 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			isFreshArrival,
 			reduceMotion: effectiveReduceMotion,
 			paused: holdingSelection || !followingOutput,
+			label: displayPath,
+			addedCount: totalAddedCount,
+			removedCount: totalRemovedCount,
 		})
 
-		const isActiveStream = isLive || isAnimating
+		const isActiveStream = (isLive || isAnimating) && !isQueued
 
 		useEffect(() => {
 			const el = scrollRef.current
@@ -398,27 +415,33 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			[onInspect, onQuoteLine],
 		)
 
-		const statusBadge = holdingSelection
-			? "SELECTION HELD"
-			: !followingOutput && isActiveStream
-				? "READING EARLIER OUTPUT"
-				: isLive
-					? previewKind === "diff"
-						? "LIVE STREAMING DIFF"
-						: previewKind === "draft"
-							? "LIVE PROVIDER DRAFT"
-							: "LIVE STREAMING CODE"
-					: isBufferedReplay
+		const statusBadge = isQueued
+			? batchTotal > 1
+				? `QUEUED · #${batchPosition} OF ${batchTotal}`
+				: "QUEUED"
+			: holdingSelection
+				? "SELECTION HELD"
+				: !followingOutput && isActiveStream
+					? "READING EARLIER OUTPUT"
+					: isLive
 						? previewKind === "diff"
-							? "STREAMING CHANGES"
-							: "STREAMING PREVIEW"
-						: previewKind === "diff"
-							? expanded
-								? "FULL DIFF"
-								: "BRIEF DIFF"
+							? "LIVE STREAMING DIFF"
 							: previewKind === "draft"
-								? "PROVIDER DRAFT"
-								: "CODE PREVIEW"
+								? "LIVE PROVIDER DRAFT"
+								: "LIVE STREAMING CODE"
+						: isBufferedReplay
+							? batchTotal > 1
+								? `STREAMING ${batchPosition} OF ${batchTotal}`
+								: previewKind === "diff"
+									? "STREAMING CHANGES"
+									: "STREAMING PREVIEW"
+							: previewKind === "diff"
+								? expanded
+									? "FULL DIFF"
+									: "BRIEF DIFF"
+								: previewKind === "draft"
+									? "PROVIDER DRAFT"
+									: "CODE PREVIEW"
 
 		const showFollowBtn = isActiveStream && (holdingSelection || !followingOutput)
 		const safeActiveHunk = totalHunkCount > 0 ? (activeHunkIdx % totalHunkCount) + 1 : 0
@@ -437,218 +460,56 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 							: "border-editor-group-border",
 				)}
 				data-animating={isAnimating ? "true" : undefined}
+				data-queued={isQueued ? "true" : undefined}
 				data-settled={justSettled ? "true" : undefined}
 				data-testid="streaming-diff-card">
-				<div
-					className={cn(
-						"flex items-center justify-between gap-2 px-2.5 py-1.5 border-b border-border/25",
-						isActiveStream ? "bg-lumi-cyan/[0.06]" : "bg-background/45",
-					)}>
-					<div className="flex items-center gap-1.5 min-w-0">
-						{isLive && (
-							<span
-								aria-label="Live streaming"
-								className="inline-block size-2 rounded-full bg-emerald-400 animate-pulse motion-reduce:animate-none shrink-0"
-								data-testid="streaming-diff-live-dot"
-							/>
-						)}
-						{isBufferedReplay && (
-							<span aria-hidden className="lumi-cadence-bars shrink-0" data-testid="streaming-diff-cadence">
-								<span className="lumi-cadence-bar bg-lumi dark:bg-lumi-cyan" />
-								<span className="lumi-cadence-bar bg-lumi dark:bg-lumi-cyan" />
-								<span className="lumi-cadence-bar bg-lumi dark:bg-lumi-cyan" />
-							</span>
-						)}
-						<span
-							className={cn(
-								"text-[10px] font-semibold tracking-wide shrink-0",
-								isActiveStream ? "text-lumi dark:text-lumi-cyan" : "text-muted-foreground",
-							)}
-							data-testid="streaming-diff-badge">
-							{statusBadge}
-						</span>
-						{isBufferedReplay && (
-							<span
-								className="font-mono text-[9px] tabular-nums text-lumi/80 dark:text-lumi-cyan/80 shrink-0"
-								data-testid="streaming-diff-pct">
-								{progressPct}%
-							</span>
-						)}
-						{justSettled && !isActiveStream && (
-							<span
-								className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 px-1.5 py-0 text-[9px] font-medium text-emerald-700 dark:text-emerald-300 shrink-0 lumi-phase-enter"
-								data-testid="streaming-diff-applied-badge">
-								<Check aria-hidden className="size-2.5" />
-								<span>Applied</span>
-							</span>
-						)}
-						{displayPath && (
-							<button
-								className="truncate bg-transparent border-0 p-0 text-[11px] font-medium text-foreground/90 hover:underline cursor-pointer"
-								data-testid="streaming-diff-filepath"
-								onClick={() => handleOpenFile(displayPath)}
-								title={`Open ${displayPath}`}
-								type="button">
-								{displayPath}
-							</button>
-						)}
-						{isMultiFile && (
-							<span className="text-[10px] text-muted-foreground shrink-0 tabular-nums">
-								+{summary.files.length - 1} files
-							</span>
-						)}
-						{previewKind === "diff" && (totalAddedCount > 0 || totalRemovedCount > 0) && (
-							<span
-								className="inline-flex items-center gap-1.5 font-mono text-[10px] tabular-nums shrink-0"
-								data-testid="streaming-diff-stats">
-								{(isAnimating ? visibleAdded : totalAddedCount) > 0 && (
-									<span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-										+{isAnimating ? visibleAdded : totalAddedCount}
-									</span>
-								)}
-								{(isAnimating ? visibleRemoved : totalRemovedCount) > 0 && (
-									<span className="text-red-700 dark:text-red-400 font-semibold">
-										-{isAnimating ? visibleRemoved : totalRemovedCount}
-									</span>
-								)}
-								<ChangeProportionBar
-									added={isAnimating ? visibleAdded : totalAddedCount}
-									removed={isAnimating ? visibleRemoved : totalRemovedCount}
-								/>
-							</span>
-						)}
-						{(limited || isDraftStream) && (
-							<span className="text-[10px] text-muted-foreground shrink-0">
-								{isDraftStream ? "· Draft stream" : "· Excerpt"}
-							</span>
-						)}
-					</div>
-					<div className="flex items-center gap-1 shrink-0">
-						{showFollowBtn && (
-							<button
-								className="rounded border border-lumi/45 dark:border-lumi-cyan/45 bg-lumi/15 dark:bg-lumi-cyan/15 px-1.5 py-0.5 text-[10px] text-lumi dark:text-lumi-cyan hover:bg-lumi/25 dark:hover:bg-lumi-cyan/25 cursor-pointer transition-colors"
-								data-testid="streaming-diff-follow-btn"
-								onClick={handleFollowResume}
-								type="button">
-								Follow output
-							</button>
-						)}
-						{isAnimating && (
-							<button
-								aria-label="Skip diff animation"
-								className="inline-flex items-center gap-0.5 rounded border border-lumi/40 dark:border-lumi-cyan/40 bg-lumi/10 dark:bg-lumi-cyan/10 px-1.5 py-0.5 text-[10px] text-lumi dark:text-lumi-cyan hover:bg-lumi/20 dark:hover:bg-lumi-cyan/20 cursor-pointer transition-colors"
-								data-testid="streaming-diff-skip-btn"
-								onClick={skipPlayback}
-								title="Reveal full diff immediately"
-								type="button">
-								<FastForward className="size-2.5" />
-								<span>Skip</span>
-							</button>
-						)}
-						{!isActiveStream && !effectiveReduceMotion && totalRevealChars > 0 && (
-							<button
-								aria-label="Replay diff stream animation"
-								className="inline-flex items-center gap-0.5 rounded border border-border/40 bg-transparent px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
-								data-testid="streaming-diff-replay-btn"
-								onClick={handleReplay}
-								title="Replay simulated diff stream"
-								type="button">
-								<RotateCcw className="size-2.5" />
-								<span>Replay</span>
-							</button>
-						)}
-						{previewKind === "diff" && totalHunkCount >= 2 && (
-							<span
-								className="inline-flex items-center rounded border border-border/40 text-[10px] text-muted-foreground tabular-nums"
-								data-testid="streaming-diff-hunk-nav">
-								<button
-									aria-label="Previous hunk"
-									className="p-0.5 bg-transparent border-0 text-muted-foreground hover:text-foreground cursor-pointer"
-									data-testid="streaming-diff-hunk-prev"
-									onClick={() => handleJumpHunk(-1)}
-									title="Previous hunk"
-									type="button">
-									<ChevronUp className="size-2.5" />
-								</button>
-								<span className="px-0.5 font-mono text-[9px]">
-									{safeActiveHunk}/{totalHunkCount}
-								</span>
-								<button
-									aria-label="Next hunk"
-									className="p-0.5 bg-transparent border-0 text-muted-foreground hover:text-foreground cursor-pointer"
-									data-testid="streaming-diff-hunk-next"
-									onClick={() => handleJumpHunk(1)}
-									title="Next hunk"
-									type="button">
-									<ChevronDown className="size-2.5" />
-								</button>
-							</span>
-						)}
-						{previewKind === "diff" && expanded && hasContextLines && (
-							<button
-								aria-label={changesOnly ? "Show unchanged context lines" : "Show changed lines only"}
-								aria-pressed={changesOnly}
-								className={cn(
-									"inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] cursor-pointer transition-colors",
-									changesOnly
-										? "border-lumi/45 dark:border-lumi-cyan/45 bg-lumi/10 dark:bg-lumi-cyan/10 text-lumi dark:text-lumi-cyan"
-										: "border-border/40 bg-transparent text-muted-foreground hover:text-foreground hover:bg-accent/20",
-								)}
-								data-testid="streaming-diff-changes-only-btn"
-								onClick={() => setChangesOnly((prev) => !prev)}
-								title={changesOnly ? "Show unchanged context lines" : "Hide unchanged context lines"}
-								type="button">
-								<Filter className="size-2.5" />
-								<span>Changes</span>
-							</button>
-						)}
-						<button
-							aria-label={wrapLines ? "Disable line wrap" : "Wrap long lines"}
-							aria-pressed={wrapLines}
-							className={cn(
-								"inline-flex items-center rounded border px-1 py-0.5 text-[10px] cursor-pointer transition-colors",
-								wrapLines
-									? "border-lumi/45 dark:border-lumi-cyan/45 bg-lumi/10 dark:bg-lumi-cyan/10 text-lumi dark:text-lumi-cyan"
-									: "border-border/40 bg-transparent text-muted-foreground hover:text-foreground hover:bg-accent/20",
-							)}
-							data-testid="streaming-diff-wrap-btn"
-							onClick={() => setWrapLines((prev) => !prev)}
-							title={wrapLines ? "Disable line wrap" : "Wrap long lines"}
-							type="button">
-							<WrapText className="size-2.5" />
-						</button>
-						{previewKind === "diff" && compressedFull.omittedLines > 0 && (
-							<button
-								className="inline-flex items-center gap-0.5 rounded border border-border/40 bg-transparent px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
-								data-testid="streaming-diff-toggle-btn"
-								onClick={() => setExpanded((prev) => !prev)}
-								type="button">
-								{expanded ? <Minimize2 className="size-2.5" /> : <Maximize2 className="size-2.5" />}
-								<span>{expanded ? "Brief" : `Full (+${compressedFull.omittedLines})`}</span>
-							</button>
-						)}
-						<button
-							className="inline-flex items-center gap-0.5 rounded border border-border/40 bg-transparent px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
-							data-testid="streaming-diff-copy-btn"
-							onClick={handleCopy}
-							title={holdingSelection || limited ? "Copy displayed excerpt" : "Copy full diff"}
-							type="button">
-							{copied ? <Check className="size-2.5 text-emerald-400" /> : <Copy className="size-2.5" />}
-							<span>{copied ? "Copied" : holdingSelection || limited ? "Copy excerpt" : "Copy"}</span>
-						</button>
-						{displayPath && displayPath !== "Workspace edit" && (
-							<button
-								aria-label={`Open ${displayPath}`}
-								className="rounded p-0.5 bg-transparent border-0 text-muted-foreground hover:text-foreground hover:bg-accent/20 cursor-pointer transition-colors"
-								onClick={() => handleOpenFile(displayPath)}
-								title="Open file in editor"
-								type="button">
-								<SquareArrowOutUpRightIcon className="size-3" />
-							</button>
-						)}
-					</div>
-				</div>
+				<StreamingDiffHeader
+					changesOnly={changesOnly}
+					copied={copied}
+					displayPath={displayPath}
+					effectiveReduceMotion={effectiveReduceMotion}
+					expanded={expanded}
+					extraFileCount={summary.files.length - 1}
+					hasContextLines={hasContextLines}
+					holdingSelection={holdingSelection}
+					isActiveStream={isActiveStream}
+					isAnimating={isAnimating}
+					isBufferedReplay={isBufferedReplay}
+					isDraftStream={isDraftStream}
+					isLive={isLive}
+					isMultiFile={isMultiFile}
+					isQueued={isQueued}
+					justSettled={justSettled}
+					limited={limited}
+					omittedLines={compressedFull.omittedLines}
+					onCopy={handleCopy}
+					onFollowResume={handleFollowResume}
+					onJumpHunk={handleJumpHunk}
+					onOpenFile={handleOpenFile}
+					onReplay={handleReplay}
+					onSkip={skipPlayback}
+					onSkipAll={skipAllPlayback}
+					onToggleChangesOnly={() => setChangesOnly((prev) => !prev)}
+					onToggleExpanded={() => setExpanded((prev) => !prev)}
+					onToggleWrap={() => setWrapLines((prev) => !prev)}
+					previewKind={previewKind}
+					progressPct={progressPct}
+					queueTotal={queueTotal}
+					safeActiveHunk={safeActiveHunk}
+					showFollowBtn={showFollowBtn}
+					statusBadge={statusBadge}
+					totalAddedCount={totalAddedCount}
+					totalHunkCount={totalHunkCount}
+					totalRemovedCount={totalRemovedCount}
+					totalRevealChars={totalRevealChars}
+					visibleAdded={visibleAdded}
+					visibleRemoved={visibleRemoved}
+					wrapLines={wrapLines}
+				/>
 
+				{intentSummary && (
+					<DiffNarrativeBanner activityMessage={activityMessage} intent={intentSummary} isActive={isActiveStream} />
+				)}
 				<MultiFileJumpBar files={filePillStats} onJumpFile={handleJumpToFile} />
 				<TouchedSymbolsBar onJumpHunkIndex={handleJumpToHunkIndex} symbols={touchedSymbols} />
 
@@ -665,12 +526,20 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 						<div aria-hidden className="lumi-stream-bar" data-testid="streaming-diff-stream-bar" />
 					))}
 
-				<div
-					className="lumi-thin-scroll max-h-72 overflow-y-auto overflow-x-auto font-mono text-[11px] leading-relaxed py-1"
-					data-testid="streaming-diff-body"
-					onMouseUp={handleSelectionChange}
-					onScroll={handleScroll}
-					ref={scrollRef}>
+				{isQueued ? (
+					<QueuedDiffPreview
+						batchPosition={batchPosition}
+						batchTotal={batchTotal}
+						onPlayNow={playNow}
+						onSkipAll={skipAllPlayback}
+					/>
+				) : (
+					<div
+						className="lumi-thin-scroll max-h-72 overflow-y-auto overflow-x-auto font-mono text-[11px] leading-relaxed py-1 lumi-phase-enter"
+						data-testid="streaming-diff-body"
+						onMouseUp={handleSelectionChange}
+						onScroll={handleScroll}
+						ref={scrollRef}>
 					{displayedLines.map((line, index) => {
 						if (line.kind === "meta" && line.fileHeaderPath) {
 							currentRenderHunk = -1
@@ -749,7 +618,8 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 							/>
 						)
 					})}
-				</div>
+					</div>
+				)}
 			</div>
 		)
 	},

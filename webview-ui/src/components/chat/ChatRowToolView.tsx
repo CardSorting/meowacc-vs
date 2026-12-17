@@ -69,16 +69,22 @@ export function ChatRowToolView({
 						linesRemoved?: number
 						previewLimited?: boolean
 						activityId?: string
+						activityMessage?: string
 					}
 					const content = tool?.content || ""
+					const shortFileName = tool.path ? cleanPathPrefix(tool.path).split("/").pop() : undefined
 					const isApplyingPatch =
 						Boolean(extTool.diff && message.partial) ||
 						(content?.startsWith("%%bash") && !content.endsWith("*** End Patch\nEOF"))
 					const editToolTitle = isApplyingPatch
-						? "Updating this file for you…"
+						? shortFileName
+							? `Updating ${shortFileName}…`
+							: "Updating this file for you…"
 						: message.type === "ask"
 							? APPROVAL.editFile
-							: "I updated this file:"
+							: shortFileName
+								? `Updated ${shortFileName}`
+								: "I updated this file:"
 					return (
 						<div className={message.type === "ask" ? ASK_PANEL_CLASSNAMES : undefined}>
 							<div className={HEADER_CLASSNAMES}>
@@ -89,6 +95,7 @@ export function ChatRowToolView({
 							</div>
 							{extTool.diff || extTool.codePreview ? (
 								<StreamingDiffCard
+									activityMessage={extTool.activityMessage}
 									diffText={extTool.diff ?? extTool.codePreview ?? ""}
 									filePath={tool.path}
 									isDraftStream={Boolean(extTool.isDraftStream)}
@@ -152,7 +159,9 @@ export function ChatRowToolView({
 						linesRemoved?: number
 						previewLimited?: boolean
 						activityId?: string
+						activityMessage?: string
 					}
+					const shortNewFile = tool.path ? cleanPathPrefix(tool.path).split("/").pop() : undefined
 					return (
 						<div className={message.type === "ask" ? ASK_PANEL_CLASSNAMES : undefined}>
 							<div className={HEADER_CLASSNAMES}>
@@ -161,19 +170,25 @@ export function ChatRowToolView({
 									toolIcon("sign-out", "yellow", -90, "This file is outside of your workspace")}
 								<span className="font-medium">
 									{message.partial
-										? "Creating this file…"
+										? shortNewFile
+											? `Creating ${shortNewFile}…`
+											: "Creating this file…"
 										: message.type === "ask"
 											? APPROVAL.newFile
-											: "I added this file for you."}
+											: shortNewFile
+												? `Created ${shortNewFile}`
+												: "I added this file for you."}
 								</span>
 							</div>
 							{extNewTool.diff || extNewTool.codePreview ? (
 								<StreamingDiffCard
+									activityMessage={extNewTool.activityMessage}
 									diffText={extNewTool.diff ?? extNewTool.codePreview ?? ""}
 									filePath={tool.path}
 									isDraftStream={Boolean(extNewTool.isDraftStream)}
 									isFreshArrival={isFreshArrival}
 									isLive={Boolean(message.partial)}
+									isNewFile
 									limited={Boolean(extNewTool.previewLimited)}
 									linesAdded={extNewTool.linesAdded}
 									linesRemoved={extNewTool.linesRemoved}

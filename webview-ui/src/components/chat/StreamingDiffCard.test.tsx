@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { FileServiceClient } from "@/services/grpc-client"
+import { diffPlaybackQueue } from "@/utils/diffPlaybackQueue"
 import { streamingDiffRevealTracker } from "@/utils/streamingDiff"
 import { StreamingDiffCard } from "./StreamingDiffCard"
 
@@ -46,6 +47,7 @@ const MULTI_FILE_DIFF = [
 describe("StreamingDiffCard", () => {
 	beforeEach(() => {
 		streamingDiffRevealTracker.clear()
+		diffPlaybackQueue.clear()
 	})
 
 	it("renders live streaming diff indicator, line numbers, hunk metadata, intra-line highlights, and brief/full toggle", () => {
@@ -343,6 +345,81 @@ describe("StreamingDiffCard", () => {
 			expect(screen.getByTestId("streaming-diff-card")).toHaveAttribute("data-animating", "true")
 			expect(screen.getByTestId("streaming-diff-badge")).toHaveTextContent("STREAMING CHANGES")
 			expect(screen.getByTestId("streaming-diff-skip-btn")).toBeInTheDocument()
+		} finally {
+			rafSpy.mockRestore()
+			cancelSpy.mockRestore()
+		}
+	})
+
+	it("queues simultaneous fresh diffs sequentially, shows plain-English narratives, and hands off cleanly on Skip / Skip all", () => {
+		const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1)
+		const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined)
+		try {
+			const diffA = [
+				"--- a/src/first.ts",
+				"+++ b/src/first.ts",
+				"@@ -10,2 +10,2 @@ export function loadAuth() {",
+				"-const timeout = 1000",
+				"+const timeout = 5000",
+			].join("\n")
+			const diffB = [
+				"--- a/src/second.ts",
+				"+++ b/src/second.ts",
+				"@@ -20,1 +20,2 @@ export function saveAuth() {",
+				"+const cached = true",
+			].join("\n")
+
+			render(
+				<div>
+					<StreamingDiffCard
+						activityMessage="Increase auth timeout guard"
+						diffText={diffA}
+						filePath="src/first.ts"
+						isFreshArrival
+						isLive={false}
+						reduceMotion={false}
+						rowId="burst-1"
+					/>
+					<StreamingDiffCard
+						diffText={diffB}
+						filePath="src/second.ts"
+						isFreshArrival
+						isLive={false}
+						reduceMotion={false}
+						rowId="burst-2"
+					/>
+				</div>,
+			)
+
+			const cards = screen.getAllByTestId("streaming-diff-card")
+			const badges = screen.getAllByTestId("streaming-diff-badge")
+			const narratives = screen.getAllByTestId("streaming-diff-narrative")
+
+			// Plain-English narratives visible immediately on both cards
+			expect(narratives[0]).toHaveTextContent("Increase auth timeout guard")
+			expect(narratives[1]).toHaveTextContent("Added 1 line in saveAuth")
+
+			// Card 1 streams actively while Card 2 sits calmly in queued preview (zero barrage!)
+			expect(cards[0]).toHaveAttribute("data-animating", "true")
+			expect(cards[0]).not.toHaveAttribute("data-queued")
+			expect(badges[0]).toHaveTextContent("STREAMING 1 OF 2")
+
+			expect(cards[1]).toHaveAttribute("data-queued", "true")
+			expect(cards[1]).not.toHaveAttribute("data-animating")
+			expect(badges[1]).toHaveTextContent("QUEUED · #2 OF 2")
+			expect(screen.getByTestId("streaming-diff-queued-preview")).toBeInTheDocument()
+
+			// Skipping Card 1 settles Card 1 and immediately starts streaming Card 2
+			fireEvent.click(screen.getByTestId("streaming-diff-skip-btn"))
+			expect(cards[0]).not.toHaveAttribute("data-animating")
+			expect(cards[1]).not.toHaveAttribute("data-queued")
+			expect(cards[1]).toHaveAttribute("data-animating", "true")
+			expect(screen.getAllByTestId("streaming-diff-badge")[1]).toHaveTextContent("STREAMING 2 OF 2")
+
+			// Skipping Card 2 settles everything
+			fireEvent.click(screen.getByTestId("streaming-diff-skip-btn"))
+			expect(cards[1]).not.toHaveAttribute("data-animating")
+			expect(diffPlaybackQueue.getSnapshot().totalCount).toBe(0)
 		} finally {
 			rafSpy.mockRestore()
 			cancelSpy.mockRestore()
