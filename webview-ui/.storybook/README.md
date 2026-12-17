@@ -37,7 +37,7 @@ The sidebar presents as **LUMI** to users. When building or reviewing stories, a
 
 LUMI changes are **webview presentation only**. Internal prop names, proto types, and mock state keys may still use `dietcode` naming.
 
-Full documentation: [User Interface Design](../../docs/USER_INTERFACE_DESIGN.md) · [LUMI UX Implementation](../../docs/MIRA_UX_IMPLEMENTATION.md)
+Full documentation: [LUMI UX Developer Reference](../docs/LUMI_UX.md) · [KB-08: LUMI Webview & Streaming Diff Engine](../../docs/knowledgebase/08-lumi-webview-and-streaming-diff-engine.md)
 
 ## Getting Started
 

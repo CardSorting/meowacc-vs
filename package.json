@@ -3,7 +3,7 @@
 	"displayName": "MEOWACC VS",
 	"publisher": "meowacc",
 	"description": "MEOWACC VS Code extension powered by HEAV3NS-MICRO, ProtoBus RPC, HostBridge abstraction, and the LUMI React sidebar.",
-	"version": "0.1.9",
+	"version": "0.1.10",
 	"private": true,
 	"license": "Apache-2.0",
 	"engines": {
@@ -332,6 +332,9 @@
 		"test:webview": "npm --prefix webview-ui test",
 		"test:all": "npm test && npm run test:webview",
 		"sync:runtime": "node scripts/sync-runtime.mjs",
+		"docs:check": "node scripts/docs-check.mjs",
+		"docs:roll": "node scripts/docs-roll.mjs",
+		"docs:roll:check": "node scripts/docs-roll.mjs --check",
 		"clean": "node -e \"import('node:fs').then(fs => { for (const p of ['dist', 'src/generated', 'src/shared/proto', 'webview-ui/build']) fs.rmSync(p, { recursive: true, force: true }); })\""
 	},
 	"dependencies": {

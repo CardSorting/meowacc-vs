@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" role="img" aria-labelledby="title desc" data-plate-id="02-git-evolution" data-visual-version="v1.0.0">
+  <title id="title">MEOWACC-VS EVOLUTION: v0.1.0 TO v0.1.10</title>
+  <desc id="desc">MEOWACC-VS evolved from 555-file parity (v0.1.0) through buffered diff playback (v0.1.7) and 3-tier STT (v0.1.9) to full docs (v0.1.10).</desc>
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#162033" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="zenithGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <style>
+      .f-sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+      .f-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="#0B1220"/>
+  <rect width="1600" height="900" fill="url(#grid)" opacity="0.45"/>
+  <text x="64" y="88" class="f-sans" font-size="40" font-weight="800" fill="#F8FAFC">MEOWACC-VS EVOLUTION: v0.1.0 TO v0.1.10</text>
+  <text x="64" y="126" class="f-sans" font-size="20" font-weight="500" fill="#38BDF8">17 Git Commits (4505a6c..6a8c769) + Working Tree Docs Pass · Complete Chronicle</text>
+  <rect x="1220" y="50" width="316" height="76" rx="14" fill="#0A2E25" stroke="#10B981" stroke-width="2"/>
+  <text x="1378" y="84" text-anchor="middle" class="f-sans" font-size="24" font-weight="800" fill="#10B981">17 COMMITS</text>
+  <text x="1378" y="108" text-anchor="middle" class="f-mono" font-size="14" fill="#94A3B8">7 Eras Documented</text>
+  <rect x="64" y="172" width="468" height="224" rx="18" fill="#111B2E" stroke="#23324D" stroke-width="2"/>
+  <rect x="64" y="172" width="468" height="6" rx="3" fill="#38BDF8"/>
+  <text x="92" y="220" class="f-mono" font-size="16" font-weight="700" fill="#38BDF8">01</text>
+  <text x="92" y="268" class="f-sans" font-size="25" font-weight="700" fill="#F8FAFC">v0.1.0 Genesis (4505a6c..56d1…</text>
+  <text x="92" y="310" class="f-sans" font-size="17" fill="#94A3B8">555 files, Zenith storage, 198 RPCs, 4 skil…</text>
+  <rect x="92" y="338" width="126" height="32" rx="16" fill="#0A2E25" stroke="#10B981" stroke-width="1.5"/>
+  <text x="155" y="359" text-anchor="middle" class="f-mono" font-size="14" font-weight="700" fill="#10B981">ERA 1</text>
+  <rect x="566" y="172" width="468" height="224" rx="18" fill="#111B2E" stroke="#23324D" stroke-width="2"/>
+  <rect x="566" y="172" width="468" height="6" rx="3" fill="#10B981"/>
+  <text x="594" y="220" class="f-mono" font-size="16" font-weight="700" fill="#10B981">02</text>
+  <text x="594" y="268" class="f-sans" font-size="25" font-weight="700" fill="#F8FAFC">v0.1.2-v0.1.3 (7852f60..4a452…</text>
+  <text x="594" y="310" class="f-sans" font-size="17" fill="#94A3B8">JS cleanup, LiveLoopBanner, intraLineDiff</text>
+  <rect x="594" y="338" width="126" height="32" rx="16" fill="#0A2E25" stroke="#10B981" stroke-width="1.5"/>
+  <text x="657" y="359" text-anchor="middle" class="f-mono" font-size="14" font-weight="700" fill="#10B981">ERA 2</text>
+  <rect x="1068" y="172" width="468" height="224" rx="18" fill="#111B2E" stroke="#23324D" stroke-width="2"/>
+  <rect x="1068" y="172" width="468" height="6" rx="3" fill="#F59E0B"/>
+  <text x="1096" y="220" class="f-mono" font-size="16" font-weight="700" fill="#F59E0B">03</text>
+  <text x="1096" y="268" class="f-sans" font-size="25" font-weight="700" fill="#F8FAFC">v0.1.4-v0.1.5 (48d9250..2b829…</text>
+  <text x="1096" y="310" class="f-sans" font-size="17" fill="#94A3B8">Apache-2.0, pathLine, hunk folding, cadence</text>
+  <rect x="1096" y="338" width="126" height="32" rx="16" fill="#0A2E25" stroke="#10B981" stroke-width="1.5"/>
+  <text x="1159" y="359" text-anchor="middle" class="f-mono" font-size="14" font-weight="700" fill="#10B981">ERA 3</text>
+  <rect x="64" y="424" width="468" height="224" rx="18" fill="#111B2E" stroke="#23324D" stroke-width="2"/>
+  <rect x="64" y="424" width="468" height="6" rx="3" fill="#38BDF8"/>
+  <text x="92" y="472" class="f-mono" font-size="16" font-weight="700" fill="#38BDF8">04</text>
+  <text x="92" y="520" class="f-sans" font-size="25" font-weight="700" fill="#F8FAFC">v0.1.6-v0.1.7 (bb88e35..33a45…</text>
+  <text x="92" y="562" class="f-sans" font-size="17" fill="#94A3B8">Buffered diff playback queue &amp; reveal fix</text>
+  <rect x="92" y="590" width="126" height="32" rx="16" fill="#0A2E25" stroke="#10B981" stroke-width="1.5"/>
+  <text x="155" y="611" text-anchor="middle" class="f-mono" font-size="14" font-weight="700" fill="#10B981">ERA 4</text>
+  <rect x="566" y="424" width="468" height="224" rx="18" fill="#111B2E" stroke="#23324D" stroke-width="2"/>
+  <rect x="566" y="424" width="468" height="6" rx="3" fill="#38BDF8"/>
+  <text x="594" y="472" class="f-mono" font-size="16" font-weight="700" fill="#38BDF8">05</text>
+  <text x="594" y="520" class="f-sans" font-size="25" font-weight="700" fill="#F8FAFC">v0.1.8-v0.1.9 (6906871..6a8c7…</text>
+  <text x="594" y="562" class="f-sans" font-size="17" fill="#94A3B8">Shell/cancel lifecycle &amp; 3-tier STT + silen…</text>
+  <rect x="594" y="590" width="126" height="32" rx="16" fill="#0A2E25" stroke="#10B981" stroke-width="1.5"/>
+  <text x="657" y="611" text-anchor="middle" class="f-mono" font-size="14" font-weight="700" fill="#10B981">ERA 5-6</text>
+  <rect x="64" y="704" width="222" height="64" rx="14" fill="#33250B" stroke="#F59E0B" stroke-width="2"/>
+  <text x="175" y="743" text-anchor="middle" class="f-sans" font-size="18" font-weight="700" fill="#F59E0B">4505a6c v0.1.0</text>
+  <line x1="290" y1="736" x2="310" y2="736" stroke="#94A3B8" stroke-width="2.5"/>
+  <polygon points="310,736 303,731 303,741" fill="#94A3B8"/>
+  <rect x="314" y="704" width="222" height="64" rx="14" fill="#33121E" stroke="#F43F5E" stroke-width="2"/>
+  <text x="425" y="743" text-anchor="middle" class="f-sans" font-size="18" font-weight="700" fill="#F43F5E">bc28009 Clean</text>
+  <line x1="540" y1="736" x2="560" y2="736" stroke="#94A3B8" stroke-width="2.5"/>
+  <polygon points="560,736 553,731 553,741" fill="#94A3B8"/>
+  <rect x="564" y="704" width="222" height="64" rx="14" fill="#0E2A3F" stroke="#38BDF8" stroke-width="2"/>
+  <text x="675" y="743" text-anchor="middle" class="f-sans" font-size="18" font-weight="700" fill="#F8FAFC">48d9250 License</text>
+  <line x1="790" y1="736" x2="810" y2="736" stroke="#94A3B8" stroke-width="2.5"/>
+  <polygon points="810,736 803,731 803,741" fill="#94A3B8"/>
+  <rect x="814" y="704" width="222" height="64" rx="14" fill="#0E2A3F" stroke="#38BDF8" stroke-width="2"/>
+  <text x="925" y="743" text-anchor="middle" class="f-sans" font-size="18" font-weight="700" fill="#F8FAFC">33a45d3 Queue</text>
+  <line x1="1040" y1="736" x2="1060" y2="736" stroke="#94A3B8" stroke-width="2.5"/>
+  <polygon points="1060,736 1053,731 1053,741" fill="#94A3B8"/>
+  <rect x="1064" y="704" width="222" height="64" rx="14" fill="#0E2A3F" stroke="#38BDF8" stroke-width="2"/>
+  <text x="1175" y="743" text-anchor="middle" class="f-sans" font-size="18" font-weight="700" fill="#F8FAFC">f17e140 Shell</text>
+  <line x1="1290" y1="736" x2="1310" y2="736" stroke="#94A3B8" stroke-width="2.5"/>
+  <polygon points="1310,736 1303,731 1303,741" fill="#94A3B8"/>
+  <rect x="1314" y="704" width="222" height="64" rx="14" fill="#0A2E25" stroke="#10B981" stroke-width="2"/>
+  <text x="1425" y="743" text-anchor="middle" class="f-sans" font-size="18" font-weight="700" fill="#10B981">6a8c769 Voice</text>
+  <line x1="64" y1="844" x2="1536" y2="844" stroke="#23324D" stroke-width="1"/>
+  <text x="64" y="874" class="f-sans" font-size="15" font-weight="500" fill="#94A3B8">MEOWACC-VS evolved from 555-file parity (v0.1.0) through buffered diff playback (v0.1.7) and 3-tier STT (v0.1.9) …</text>
+  <text x="1536" y="874" text-anchor="end" class="f-mono" font-size="13" fill="#94A3B8">MEOW-JOY · v1.0.0 · SVG Fallback Plate</text>
+</svg>
