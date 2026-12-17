@@ -46,6 +46,11 @@ export const MessagesArea: React.FC<MessagesAreaProps> = ({
 	} = scrollBehavior
 
 	const { expandedRows, inputValue, setActiveQuote, setPendingQuote, textAreaRef } = chatState
+	const hasFollowupAsk = useMemo(
+		() => groupedMessages.some((row) => !Array.isArray(row) && row.ask === "followup"),
+		[groupedMessages],
+	)
+	const followupInputValue = hasFollowupAsk ? inputValue : ""
 	const handleQuoteLine = useCallback(
 		(snippet: string) => {
 			setActiveQuote(snippet)
@@ -170,7 +175,7 @@ export const MessagesArea: React.FC<MessagesAreaProps> = ({
 				toggleRowExpansion,
 				handleRowHeightChange,
 				setPendingQuote,
-				inputValue,
+				followupInputValue,
 				messageHandlers,
 				false,
 				handleQuoteLine,
@@ -182,7 +187,7 @@ export const MessagesArea: React.FC<MessagesAreaProps> = ({
 			toggleRowExpansion,
 			handleRowHeightChange,
 			setPendingQuote,
-			inputValue,
+			followupInputValue,
 			messageHandlers,
 			handleQuoteLine,
 		],

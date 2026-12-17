@@ -318,13 +318,7 @@ export async function listCheckpoints(
 	return callRuntimeJson(controller, "checkpoint.list", {}, context?.signal)
 }
 
-export async function previewCheckpoint(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(controller, "checkpoint.preview", { id: request.value }, context?.signal)
-}
+export const previewCheckpoint = makeStringArgRuntimeHandler("checkpoint.preview", (value) => ({ id: value }))
 
 export async function restoreCheckpoint(
 	controller: IController,
@@ -405,18 +399,10 @@ export async function configureProject(
 	)
 }
 
-export async function classifySwarm(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(
-		controller,
-		"agentSwarm.classify",
-		{ objective: request.value, task: request.value },
-		context?.signal,
-	)
-}
+export const classifySwarm = makeStringArgRuntimeHandler("agentSwarm.classify", (value) => ({
+	objective: value,
+	task: value,
+}))
 
 export async function runSwarmFormation(
 	controller: IController,
@@ -431,13 +417,7 @@ export async function runSwarmFormation(
 	)
 }
 
-export async function getSwarmStatus(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(controller, "agentSwarm.formStatus", { id: request.value }, context?.signal)
-}
+export const getSwarmStatus = makeStringArgRuntimeHandler("agentSwarm.formStatus", (value) => ({ id: value }))
 
 export async function listProviders(
 	controller: IController,
@@ -468,31 +448,13 @@ export async function getMeowAccSummary(
 	return callRuntimeJson(controller, "meowaccStatus", { sync: request.value }, context?.signal)
 }
 
-export async function getCreditWatch(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(
-		controller,
-		"meowaccCreditWatch",
-		request.value ? { provider: request.value } : {},
-		context?.signal,
-	)
-}
+export const getCreditWatch = makeStringArgRuntimeHandler("meowaccCreditWatch", (value) =>
+	value ? { provider: value } : {},
+)
 
-export async function getHarnessTrends(
-	controller: IController,
-	request: StringRequest,
-	context?: RpcContext,
-): Promise<RuntimeJsonResponse> {
-	return callRuntimeJson(
-		controller,
-		"meowaccHarnessTrends",
-		request.value ? parseJsonObject(request.value) : {},
-		context?.signal,
-	)
-}
+export const getHarnessTrends = makeStringArgRuntimeHandler("meowaccHarnessTrends", (value) =>
+	value ? parseJsonObject(value) : {},
+)
 
 export async function invokeRawRpc(
 	controller: IController,

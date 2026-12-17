@@ -1,4 +1,5 @@
 /** [LAYER: UI] */
+import { canSendSteeringMessage } from "@shared/agentActivity"
 import type { DietCodeMessage } from "@shared/ExtensionMessage"
 import type { Mode } from "@shared/storage/types"
 import { VSCodeButton } from "@vscode/webview-ui-toolkit/react"
@@ -64,16 +65,32 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({ task, messages, ch
 		[messageHandlers, isProcessing],
 	)
 
-	// Keyboard event handler
+	const canCancelOnEscape = Boolean(
+		task &&
+			(buttonConfig.primaryAction === "cancel" ||
+				buttonConfig.secondaryAction === "cancel" ||
+				canSendSteeringMessage(messages, chatState.dietcodeAsk)),
+	)
+
+	// Keyboard event handler — only intercept Escape when a cancellable run is active and nothing else handled it
 	const handleKeyDown = useCallback(
 		(event: KeyboardEvent) => {
-			if (event.key === "Escape") {
-				event.preventDefault()
-				event.stopPropagation()
-				handleActionClick("cancel")
+			if (event.key !== "Escape" || event.defaultPrevented) {
+				return
 			}
+			if (chatState.activeQuote) {
+				event.preventDefault()
+				chatState.setActiveQuote(null)
+				return
+			}
+			if (!canCancelOnEscape) {
+				return
+			}
+			event.preventDefault()
+			event.stopPropagation()
+			handleActionClick("cancel")
 		},
-		[handleActionClick],
+		[canCancelOnEscape, chatState, handleActionClick],
 	)
 
 	useEffect(() => {

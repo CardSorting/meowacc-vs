@@ -98,6 +98,29 @@ describe("StreamingDiffCard", () => {
 		expect(dividers[0]).toHaveTextContent("src/a.ts")
 		expect(dividers[1]).toHaveTextContent("src/b.ts")
 
+		// Multi-file jump pill bar shows per-file stats
+		const filePills = screen.getAllByTestId("streaming-diff-file-pill")
+		expect(filePills).toHaveLength(2)
+		expect(filePills[0]).toHaveTextContent("a.ts")
+		expect(filePills[0]).toHaveTextContent("+1")
+		expect(filePills[1]).toHaveTextContent("b.ts")
+
+		// Hunk-level Steer button quotes hunk location and symbol
+		const hunkQuoteButtons = screen.getAllByTestId("streaming-diff-quote-hunk-btn")
+		fireEvent.click(hunkQuoteButtons[0]!)
+		expect(onQuoteLine).toHaveBeenCalledWith("src/a.ts:1 | export function first() {")
+
+		// Collapsing first hunk folds only its lines and keeps second hunk visible
+		const hunkToggles = screen.getAllByTestId("streaming-diff-hunk-toggle")
+		fireEvent.click(hunkToggles[0]!)
+		expect(hunkToggles[0]).toHaveAttribute("aria-expanded", "false")
+		expect(hunkToggles[0]).toHaveTextContent("2 lines folded")
+		expect(screen.getByTestId("streaming-diff-body")).not.toHaveTextContent("const x = 2")
+		expect(screen.getByTestId("streaming-diff-body")).toHaveTextContent("const y = 4")
+		// Expand first hunk again for remaining assertions
+		fireEvent.click(hunkToggles[0]!)
+		expect(screen.getByTestId("streaming-diff-body")).toHaveTextContent("const x = 2")
+
 		const quoteButtons = screen.getAllByTestId("streaming-diff-quote-line-btn")
 		expect(quoteButtons.length).toBeGreaterThan(0)
 		fireEvent.click(quoteButtons[0]!)

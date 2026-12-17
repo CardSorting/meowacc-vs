@@ -3,6 +3,8 @@ import type { DietCodeMessage } from "@shared/ExtensionMessage"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import QuotedMessagePreview from "@/components/chat/QuotedMessagePreview"
+import type { ChatState, MessageHandlers } from "../../types/chatTypes"
+import { ActionButtons } from "./ActionButtons"
 import { deriveLiveLoopState, LiveLoopBanner } from "./LiveLoopBanner"
 
 describe("LiveLoopBanner", () => {
@@ -131,5 +133,79 @@ describe("LiveLoopBanner", () => {
 		expect(screen.getByTestId("live-loop-trail")).toHaveTextContent("This turn: 2 read · 1 edited · 1 cmd")
 		expect(screen.getByTestId("live-loop-trail")).toHaveTextContent("+12")
 		expect(screen.getByTestId("live-loop-trail")).toHaveTextContent("-3")
+	})
+
+	it("scopes ActionButtons Escape handling to active quotes or live cancellable runs", () => {
+		const executeButtonAction = vi.fn().mockResolvedValue(undefined)
+		const setActiveQuote = vi.fn()
+		const makeChatState = (activeQuote: string | null): ChatState =>
+			({
+				inputValue: "",
+				setInputValue: vi.fn(),
+				activeQuote,
+				setActiveQuote,
+				pendingQuote: null,
+				setPendingQuote: vi.fn(),
+				isTextAreaFocused: false,
+				setIsTextAreaFocused: vi.fn(),
+				selectedImages: [],
+				setSelectedImages: vi.fn(),
+				selectedFiles: [],
+				setSelectedFiles: vi.fn(),
+				sendingDisabled: false,
+				setSendingDisabled: vi.fn(),
+				enableButtons: false,
+				setEnableButtons: vi.fn(),
+				primaryButtonText: undefined,
+				setPrimaryButtonText: vi.fn(),
+				secondaryButtonText: undefined,
+				setSecondaryButtonText: vi.fn(),
+				expandedRows: {},
+				setExpandedRows: vi.fn(),
+				textAreaRef: { current: null },
+				lastMessage: undefined,
+				secondLastMessage: undefined,
+				dietcodeAsk: undefined,
+				task: undefined,
+				handleFocusChange: vi.fn(),
+				clearExpandedRows: vi.fn(),
+				resetState: vi.fn(),
+			}) as unknown as ChatState
+		const handlers = {
+			executeButtonAction,
+			handleSendMessage: vi.fn(),
+			handleTaskCloseButtonClick: vi.fn(),
+			startNewTask: vi.fn(),
+		} as unknown as MessageHandlers
+
+		// 1. Idle completed task: Escape must NOT fire cancelTask
+		const idleMsgs: DietCodeMessage[] = [
+			{ ts: 1, type: "say", say: "task", text: "Hello" },
+			{ ts: 2, type: "say", say: "completion_result", text: "Done", partial: false },
+		]
+		const { rerender } = render(
+			<ActionButtons chatState={makeChatState(null)} messageHandlers={handlers} messages={idleMsgs} mode="act" task={idleMsgs[0]} />,
+		)
+		fireEvent.keyDown(window, { key: "Escape" })
+		expect(executeButtonAction).not.toHaveBeenCalled()
+
+		// 2. Active quote present: Escape dismisses quote instead of cancelling run
+		const liveMsgs: DietCodeMessage[] = [
+			{ ts: 1, type: "say", say: "task", text: "Hello" },
+			{ ts: 2, type: "say", say: "reasoning", text: "Thinking", partial: true },
+		]
+		rerender(
+			<ActionButtons chatState={makeChatState("src/a.ts:1 | +x")} messageHandlers={handlers} messages={liveMsgs} mode="act" task={liveMsgs[0]} />,
+		)
+		fireEvent.keyDown(window, { key: "Escape" })
+		expect(setActiveQuote).toHaveBeenCalledWith(null)
+		expect(executeButtonAction).not.toHaveBeenCalled()
+
+		// 3. Live streaming run without quote: Escape triggers cancel
+		rerender(
+			<ActionButtons chatState={makeChatState(null)} messageHandlers={handlers} messages={liveMsgs} mode="act" task={liveMsgs[0]} />,
+		)
+		fireEvent.keyDown(window, { key: "Escape" })
+		expect(executeButtonAction).toHaveBeenCalledWith("cancel", undefined, undefined, undefined)
 	})
 })

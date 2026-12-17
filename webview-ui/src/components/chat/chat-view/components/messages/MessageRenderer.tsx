@@ -100,6 +100,9 @@ export const MessageRenderer: React.FC<MessageRendererProps> = ({
 		)
 	}
 
+	const needsLastModified = isLastMessage || messageOrGroup.say === "generate_explanation"
+	const rowInputValue = messageOrGroup.ask === "followup" ? inputValue : undefined
+
 	// Regular message
 	return (
 		<div
@@ -108,12 +111,12 @@ export const MessageRenderer: React.FC<MessageRendererProps> = ({
 			})}
 			data-message-ts={messageOrGroup.ts}>
 			<ChatRow
-				inputValue={inputValue}
+				inputValue={rowInputValue}
 				isExpanded={expandedRows[messageOrGroup.ts] || false}
 				isLast={isLastMessage}
 				isRequestInProgress={isRequestInProgress}
 				key={messageOrGroup.ts}
-				lastModifiedMessage={modifiedMessages.at(-1)}
+				lastModifiedMessage={needsLastModified ? modifiedMessages.at(-1) : undefined}
 				message={messageOrGroup}
 				mode={mode}
 				onHeightChange={onHeightChange}

@@ -172,8 +172,22 @@ export const ToolGroupRenderer = memo(({ messages, allMessages, isLastGroup }: T
 				className="flex items-center gap-1.5 text-[13px] text-description/75 font-medium mb-1 cursor-pointer bg-transparent border-0 p-0 text-left font-sans hover:text-description"
 				onClick={() => setDetailsExpanded((prev) => !prev)}
 				type="button">
+				{hasActive && (
+					<span
+						aria-hidden
+						className="inline-block size-1.5 rounded-full bg-lumi dark:bg-lumi-cyan animate-pulse motion-reduce:animate-none shrink-0"
+						data-testid="tool-group-live-dot"
+					/>
+				)}
 				<span className="opacity-50 text-[10px]">{showDetails ? "▾" : "▸"}</span>
-				<span>{summary}</span>
+				<span className={cn(hasActive && "text-foreground/90")}>{summary}</span>
+				{hasActive && (
+					<span
+						className="text-[10px] font-mono tabular-nums text-lumi dark:text-lumi-cyan shrink-0"
+						data-testid="tool-group-active-count">
+						· {activeTools.length} active
+					</span>
+				)}
 			</button>
 
 			{showDetails && (
@@ -188,15 +202,20 @@ export const ToolGroupRenderer = memo(({ messages, allMessages, isLastGroup }: T
 						const isItemExpanded = expandedItems[tool.ts] ?? false
 						const content = parsedTool.content || null
 
-						// Active items render with "Reading..." TypewriterText (match completed item structure exactly)
+						// Active items render with live TypewriterText and allow clicking readFile paths to follow along
 						if (isActive && activityText) {
+							const canOpenActiveFile = parsedTool.tool === "readFile" && Boolean(info.path)
 							return (
 								<div className="min-w-0" key={tool.ts}>
-									{/* ACTIVE "READING..." ITEM STYLING - Modify vertical spacing here via py-0 and -my-0.5 */}
 									<Button
-										className="flex items-center gap-[3px] text-[13px] text-description py-[1px] min-w-0 max-w-full px-0 leading-tight -my-0.5"
-										disabled
+										className={cn(
+											"flex items-center gap-[3px] text-[13px] text-description py-[1px] min-w-0 max-w-full px-0 leading-tight -my-0.5",
+											canOpenActiveFile && "cursor-pointer hover:text-link",
+										)}
+										disabled={!canOpenActiveFile}
+										onClick={canOpenActiveFile ? () => handleOpenFile(info.path) : undefined}
 										size="icon"
+										title={canOpenActiveFile ? `Open ${info.path}` : undefined}
 										variant="text">
 										<info.icon className="opacity-70 shrink-0 size-[12px]" />
 										<span className="flex-1 min-w-0 whitespace-nowrap overflow-hidden text-ellipsis text-left text-[13px]">

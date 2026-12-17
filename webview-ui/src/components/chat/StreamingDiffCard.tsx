@@ -7,7 +7,6 @@ import {
 	Copy,
 	Filter,
 	Maximize2,
-	MessageSquarePlus,
 	Minimize2,
 	SquareArrowOutUpRightIcon,
 	WrapText,
@@ -15,7 +14,6 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import { FileServiceClient } from "@/services/grpc-client"
-import type { IntraLineRange } from "@/utils/intraLineDiff"
 import { prefersReducedMotion } from "@/utils/motion"
 import {
 	compressParsedDiffLines,
@@ -26,6 +24,13 @@ import {
 	sliceParsedDiffLines,
 	streamingDiffRevealTracker,
 } from "@/utils/streamingDiff"
+import {
+	ChangeProportionBar,
+	type FileDiffPillStat,
+	MultiFileJumpBar,
+	StreamingDiffHunkRow,
+	StreamingDiffLineRow,
+} from "./StreamingDiffRows"
 
 interface StreamingDiffCardProps {
 	rowId: string
@@ -45,93 +50,6 @@ interface StreamingDiffCardProps {
 
 const BRIEF_MAX_CHANGED_LINES = 8
 const REVEAL_STEP_INTERVAL_MS = 20
-
-function formatHunkRange(line: ParsedUnifiedDiffLine): { rangeLabel: string; symbol?: string } {
-	const info = line.hunkInfo
-	if (!info) {
-		const cleaned = line.text.replace(/^@@\s*/, "").replace(/\s*@@$/, "").trim()
-		return { rangeLabel: cleaned || "Changes" }
-	}
-	const endLine = info.newCount > 0 ? info.newStart + info.newCount - 1 : info.newStart
-	const rangeLabel = endLine > info.newStart ? `L${info.newStart}–${endLine}` : `L${info.newStart}`
-	return { rangeLabel, symbol: info.symbol }
-}
-
-const HighlightedDiffText = memo<{ line: ParsedUnifiedDiffLine; isWriteHead: boolean }>(({ line, isWriteHead }) => {
-	const text = line.text
-	const ranges: IntraLineRange[] = useMemo(() => {
-		const raw = line.highlights && line.highlights.length > 0 ? line.highlights : line.highlight ? [line.highlight] : []
-		return raw.filter((r) => r.length > 0 && r.start >= 0 && r.start + r.length <= text.length)
-	}, [line.highlight, line.highlights, text.length])
-
-	const caret = isWriteHead ? (
-		<span
-			aria-hidden
-			className="inline-block font-bold text-lumi dark:text-lumi-cyan animate-pulse motion-reduce:animate-none"
-			data-testid="streaming-caret">
-			▌
-		</span>
-	) : null
-
-	if (ranges.length === 0) {
-		return (
-			<>
-				{text}
-				{caret}
-			</>
-		)
-	}
-
-	const highlightClass =
-		line.kind === "del"
-			? "bg-red-500/25 text-red-950 dark:text-red-100 font-semibold rounded-[2px] px-[1px]"
-			: "bg-emerald-500/25 text-emerald-950 dark:text-emerald-100 font-semibold rounded-[2px] px-[1px]"
-
-	const segments: React.ReactNode[] = []
-	let cursor = 0
-	for (let idx = 0; idx < ranges.length; idx++) {
-		const range = ranges[idx]!
-		if (range.start > cursor) {
-			segments.push(<span key={`t-${idx}`}>{text.slice(cursor, range.start)}</span>)
-		}
-		segments.push(
-			<span className={highlightClass} data-testid={`intraline-${line.kind}`} key={`h-${idx}`}>
-				{text.slice(range.start, range.start + range.length)}
-			</span>,
-		)
-		cursor = range.start + range.length
-	}
-	if (cursor < text.length) {
-		segments.push(<span key="tail">{text.slice(cursor)}</span>)
-	}
-
-	return (
-		<>
-			{segments}
-			{caret}
-		</>
-	)
-})
-
-HighlightedDiffText.displayName = "HighlightedDiffText"
-
-const ChangeProportionBar = memo<{ added: number; removed: number }>(({ added, removed }) => {
-	const total = added + removed
-	if (total <= 0) return null
-	const addPct = Math.round((added / total) * 100)
-	const delPct = 100 - addPct
-	return (
-		<span
-			aria-hidden
-			className="inline-flex h-1.5 w-7 overflow-hidden rounded-full bg-foreground/10 shrink-0"
-			data-testid="streaming-diff-ratio">
-			{addPct > 0 && <span className="h-full bg-emerald-400/85" style={{ width: `${addPct}%` }} />}
-			{delPct > 0 && <span className="h-full bg-red-400/85" style={{ width: `${delPct}%` }} />}
-		</span>
-	)
-})
-
-ChangeProportionBar.displayName = "ChangeProportionBar"
 
 export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 	({
@@ -156,6 +74,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		const [holdingSelection, setHoldingSelection] = useState(false)
 		const [followingOutput, setFollowingOutput] = useState(true)
 		const [activeHunkIdx, setActiveHunkIdx] = useState(0)
+		const [collapsedHunks, setCollapsedHunks] = useState<Record<number, boolean>>({})
 		const scrollRef = useRef<HTMLDivElement>(null)
 		const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -179,6 +98,22 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 						})),
 			[diffText, previewKind],
 		)
+
+		const filePillStats = useMemo<FileDiffPillStat[]>(() => {
+			if (!isMultiFile || previewKind !== "diff") return []
+			const statsByFile = new Map<string, FileDiffPillStat>()
+			for (const f of summary.files) {
+				statsByFile.set(f, { filePath: f, added: 0, removed: 0 })
+			}
+			for (const line of fullParsedLines) {
+				if (!line.filePath) continue
+				const bucket = statsByFile.get(line.filePath)
+				if (!bucket) continue
+				if (line.kind === "add") bucket.added += 1
+				else if (line.kind === "del") bucket.removed += 1
+			}
+			return Array.from(statsByFile.values())
+		}, [fullParsedLines, isMultiFile, previewKind, summary.files])
 
 		const compressedFull = useMemo(
 			() =>
@@ -219,7 +154,6 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			return Math.max(0, Math.min(prev, totalRevealChars))
 		})
 
-		// Frame-paced token-boundary progressive reveal on pre-parsed lines (zero re-parsing per frame)
 		useEffect(() => {
 			if (!shouldAnimate) {
 				setRevealedLen(totalRevealChars)
@@ -292,18 +226,26 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			[displayedLines],
 		)
 
-		const hunkPositions = useMemo(() => {
-			const positions: number[] = []
-			for (let idx = 0; idx < displayedLines.length; idx++) {
-				if (displayedLines[idx]!.kind === "hunk") positions.push(idx)
-			}
-			return positions
-		}, [displayedLines])
+		const totalHunkCount = useMemo(() => fullParsedLines.filter((l) => l.kind === "hunk").length, [fullParsedLines])
 
-		const totalHunkCount = useMemo(
-			() => fullParsedLines.filter((l) => l.kind === "hunk").length,
-			[fullParsedLines],
-		)
+		// Precompute line counts per hunk so collapsed hunks display exact folded line counts
+		const hunkLineCounts = useMemo(() => {
+			const counts = new Map<number, number>()
+			let currentHunk = -1
+			let order = 0
+			for (const line of displayedLines) {
+				if (line.kind === "hunk") {
+					currentHunk = line.hunkInfo?.hunkIndex ?? order
+					order += 1
+					counts.set(currentHunk, 0)
+				} else if (line.kind === "meta" || line.kind === "omitted") {
+					currentHunk = -1
+				} else if (currentHunk !== -1) {
+					counts.set(currentHunk, (counts.get(currentHunk) ?? 0) + 1)
+				}
+			}
+			return counts
+		}, [displayedLines])
 
 		const lastCodeLineIndex = useMemo(() => {
 			for (let idx = displayedLines.length - 1; idx >= 0; idx--) {
@@ -315,6 +257,10 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			return -1
 		}, [displayedLines])
 
+		const handleToggleHunkCollapse = useCallback((hunkOrder: number) => {
+			setCollapsedHunks((prev) => ({ ...prev, [hunkOrder]: !prev[hunkOrder] }))
+		}, [])
+
 		const handleJumpHunk = useCallback(
 			(delta: -1 | 1) => {
 				if (totalHunkCount < 2) return
@@ -323,6 +269,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 				}
 				setActiveHunkIdx((prev) => {
 					const next = (prev + delta + totalHunkCount) % totalHunkCount
+					setCollapsedHunks((folded) => (folded[next] ? { ...folded, [next]: false } : folded))
 					requestAnimationFrame(() => {
 						const container = scrollRef.current
 						const targetEl = container?.querySelector(`[data-hunk-idx="${next}"]`) as HTMLElement | null
@@ -338,6 +285,32 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 				}
 			},
 			[expanded, isLive, onInspect, totalHunkCount],
+		)
+
+		const handleJumpToFile = useCallback(
+			(targetFile: string) => {
+				if (!expanded) {
+					setExpanded(true)
+				}
+				requestAnimationFrame(() => {
+					const container = scrollRef.current
+					const dividers = container?.querySelectorAll("[data-file-divider]")
+					if (!dividers) return
+					for (const node of Array.from(dividers)) {
+						if (node.getAttribute("data-file-divider") === targetFile) {
+							if (typeof (node as HTMLElement).scrollIntoView === "function") {
+								;(node as HTMLElement).scrollIntoView({ block: "nearest", behavior: "smooth" })
+							}
+							break
+						}
+					}
+				})
+				if (isLive) {
+					setFollowingOutput(false)
+					onInspect?.()
+				}
+			},
+			[expanded, isLive, onInspect],
 		)
 
 		const handleScroll = useCallback(() => {
@@ -404,6 +377,15 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 			[displayPath, onInspect, onQuoteLine],
 		)
 
+		const handleQuoteHunk = useCallback(
+			(snippet: string) => {
+				if (!onQuoteLine) return
+				onQuoteLine(snippet)
+				onInspect?.()
+			},
+			[onInspect, onQuoteLine],
+		)
+
 		const statusBadge = holdingSelection
 			? "SELECTION HELD"
 			: !followingOutput && isLive
@@ -426,6 +408,7 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 		const safeActiveHunk = totalHunkCount > 0 ? (activeHunkIdx % totalHunkCount) + 1 : 0
 
 		let renderedHunkCounter = 0
+		let currentRenderHunk = -1
 
 		return (
 			<div
@@ -591,6 +574,8 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 					</div>
 				</div>
 
+				<MultiFileJumpBar files={filePillStats} onJumpFile={handleJumpToFile} />
+
 				{hasMoreToReveal && totalRevealChars > 0 && (
 					<div aria-hidden className="h-[1.5px] w-full bg-border/20 overflow-hidden motion-reduce:hidden">
 						<div
@@ -608,14 +593,12 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 					onScroll={handleScroll}
 					ref={scrollRef}>
 					{displayedLines.map((line, index) => {
-						const isWriteHead = Boolean(
-							isLive && index === lastCodeLineIndex && (hasMoreToReveal || totalRevealChars > 0),
-						)
-
 						if (line.kind === "meta" && line.fileHeaderPath) {
+							currentRenderHunk = -1
 							return (
 								<div
 									className="flex items-center justify-between gap-2 px-2.5 py-1 mt-1 first:mt-0 bg-foreground/[0.04] border-y border-border/20 text-[10px] font-sans"
+									data-file-divider={line.fileHeaderPath}
 									data-testid="streaming-diff-file-divider"
 									key={`file-${index}-${line.fileHeaderPath}`}>
 									<button
@@ -632,42 +615,25 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 						if (line.kind === "hunk") {
 							const hunkOrder = line.hunkInfo?.hunkIndex ?? renderedHunkCounter
 							renderedHunkCounter += 1
-							const { rangeLabel, symbol } = formatHunkRange(line)
-							const isCurrentHunk = hunkPositions.length >= 2 && hunkOrder === activeHunkIdx % totalHunkCount
-							const hunkAdded = line.hunkInfo?.added ?? 0
-							const hunkRemoved = line.hunkInfo?.removed ?? 0
+							currentRenderHunk = hunkOrder
+							const isCollapsed = Boolean(collapsedHunks[hunkOrder])
 							return (
-								<div
-									className={cn(
-										"flex items-center justify-between gap-2 px-2.5 py-0.5 mt-0.5 first:mt-0 text-foreground/85 dark:text-lumi-lavender/95 text-[10px] border-y border-border/15 select-none transition-colors",
-										isCurrentHunk ? "bg-lumi/[0.16] dark:bg-lumi-cyan/[0.14]" : "bg-lumi/[0.08]",
-									)}
-									data-hunk-idx={hunkOrder}
-									data-testid="streaming-diff-hunk"
-									key={`hunk-${index}`}>
-									<div className="flex items-center gap-2 min-w-0">
-										<span className="font-mono font-semibold tabular-nums text-lumi dark:text-lumi-cyan shrink-0">
-											{rangeLabel}
-										</span>
-										{symbol && <span className="truncate font-mono opacity-85">{symbol}</span>}
-									</div>
-									{(hunkAdded > 0 || hunkRemoved > 0) && (
-										<span
-											className="inline-flex items-center gap-1 font-mono text-[9px] tabular-nums shrink-0"
-											data-testid="streaming-diff-hunk-stats">
-											{hunkAdded > 0 && (
-												<span className="text-emerald-700 dark:text-emerald-400">+{hunkAdded}</span>
-											)}
-											{hunkRemoved > 0 && (
-												<span className="text-red-700 dark:text-red-400">-{hunkRemoved}</span>
-											)}
-										</span>
-									)}
-								</div>
+								<StreamingDiffHunkRow
+									displayPath={displayPath}
+									hiddenLineCount={hunkLineCounts.get(hunkOrder) ?? 0}
+									hunkOrder={hunkOrder}
+									isCollapsed={isCollapsed}
+									isCurrentHunk={totalHunkCount >= 2 && hunkOrder === activeHunkIdx % totalHunkCount}
+									key={`hunk-${index}`}
+									line={line}
+									onQuoteHunk={onQuoteLine ? handleQuoteHunk : undefined}
+									onToggleCollapse={handleToggleHunkCollapse}
+								/>
 							)
 						}
 
 						if (line.kind === "omitted") {
+							currentRenderHunk = -1
 							return (
 								<button
 									className="w-full text-left flex items-center gap-2 px-2.5 py-1 bg-foreground/[0.04] hover:bg-foreground/[0.08] text-muted-foreground hover:text-foreground italic text-[10px] font-sans border-0 border-t border-border/15 cursor-pointer transition-colors"
@@ -680,76 +646,27 @@ export const StreamingDiffCard = memo<StreamingDiffCardProps>(
 							)
 						}
 
-						const lineNumDisplay = line.kind === "del" ? line.oldLine : (line.newLine ?? line.oldLine)
-						const canQuote = Boolean(onQuoteLine && (line.kind === "add" || line.kind === "del" || line.kind === "context"))
+						if (currentRenderHunk !== -1 && collapsedHunks[currentRenderHunk]) {
+							return null
+						}
+
+						const isWriteHead = Boolean(
+							isLive && index === lastCodeLineIndex && (hasMoreToReveal || totalRevealChars > 0),
+						)
 
 						return (
-							<div
-								className={cn(
-									"group/line flex items-stretch px-1.5 py-0.5 transition-colors duration-150",
-									wrapLines ? "whitespace-pre-wrap break-words" : "whitespace-pre",
-									line.kind === "add" && "bg-emerald-500/[0.11] text-emerald-900 dark:text-emerald-200",
-									line.kind === "del" && "bg-red-500/[0.11] text-red-900 dark:text-red-200",
-									line.kind === "context" && "text-foreground/80",
-									isWriteHead && "bg-lumi-cyan/[0.14]",
-								)}
-								key={`${index}-${line.kind}`}>
-								{hasLineNumbers &&
-									(lineNumDisplay !== undefined && (line.filePath || displayPath) !== "Workspace edit" ? (
-										<button
-											className={cn(
-												"w-8 pr-2 text-right select-none shrink-0 tabular-nums text-[10px] bg-transparent border-0 p-0 hover:underline cursor-pointer",
-												line.kind === "add" && "text-emerald-700/75 dark:text-emerald-400/70 hover:text-emerald-600 dark:hover:text-emerald-300",
-												line.kind === "del" && "text-red-700/75 dark:text-red-400/70 hover:text-red-600 dark:hover:text-red-300",
-												line.kind === "context" && "text-muted-foreground/55 hover:text-foreground",
-											)}
-											data-testid="streaming-diff-linenum"
-											onClick={() => handleOpenFile(line.filePath || displayPath, lineNumDisplay)}
-											title={`Jump to ${line.filePath || displayPath}:${lineNumDisplay}`}
-											type="button">
-											{lineNumDisplay}
-										</button>
-									) : (
-										<span
-											aria-hidden
-											className={cn(
-												"w-8 pr-2 text-right select-none shrink-0 tabular-nums text-[10px]",
-												line.kind === "add" && "text-emerald-700/70 dark:text-emerald-400/65",
-												line.kind === "del" && "text-red-700/70 dark:text-red-400/65",
-												line.kind === "context" && "text-muted-foreground/55",
-											)}
-											data-testid="streaming-diff-linenum">
-											{lineNumDisplay ?? ""}
-										</span>
-									))}
-								{previewKind === "diff" && (line.kind === "add" || line.kind === "del" || line.kind === "context") && (
-									<span
-										aria-hidden
-										className={cn(
-											"w-4 shrink-0 select-none text-center font-bold",
-											line.kind === "add" && "text-emerald-700 dark:text-emerald-400",
-											line.kind === "del" && "text-red-700 dark:text-red-400",
-											line.kind === "context" && "text-muted-foreground/45",
-										)}>
-										{line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}
-									</span>
-								)}
-								<span className="flex-1 min-w-0 pr-2">
-									<HighlightedDiffText isWriteHead={isWriteHead} line={line} />
-								</span>
-								{canQuote && (
-									<button
-										aria-label={`Comment on line ${lineNumDisplay ?? index + 1}`}
-										className="opacity-0 group-hover/line:opacity-100 focus-visible:opacity-100 shrink-0 inline-flex items-center gap-0.5 rounded px-1 py-0 bg-background/85 border border-border/40 text-[9px] font-sans text-muted-foreground hover:text-foreground cursor-pointer transition-opacity"
-										data-testid="streaming-diff-quote-line-btn"
-										onClick={() => handleQuoteDiffLine(line)}
-										title="Reference this line in your message to steer LUMI"
-										type="button">
-										<MessageSquarePlus aria-hidden className="size-2.5" />
-										<span>Steer</span>
-									</button>
-								)}
-							</div>
+							<StreamingDiffLineRow
+								displayPath={displayPath}
+								hasLineNumbers={hasLineNumbers}
+								index={index}
+								isWriteHead={isWriteHead}
+								key={`${index}-${line.kind}`}
+								line={line}
+								onOpenFile={handleOpenFile}
+								onQuoteLine={onQuoteLine ? handleQuoteDiffLine : undefined}
+								previewKind={previewKind}
+								wrapLines={wrapLines}
+							/>
 						)
 					})}
 				</div>
