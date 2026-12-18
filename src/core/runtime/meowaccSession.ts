@@ -3,6 +3,7 @@ import type {
 	ExecutionPostureSlug,
 	MeowAccLegalConsentPayload,
 	MeowAccPermissionsPayload,
+	MeowAccRawPermissionsPayload,
 	MeowAccSummaryPayload,
 	MeowAccWorkspaceOption,
 } from "@domain/runtime-types"
@@ -18,6 +19,9 @@ interface NormalizedMeowAccWorkspace {
 	role: string
 	seatStatus: string
 	active: boolean
+	finopsEnabled?: boolean
+	tierSubscribed?: boolean
+	subscriptionStatus?: string
 }
 
 export interface NormalizedMeowAccStatus {
@@ -26,6 +30,7 @@ export interface NormalizedMeowAccStatus {
 	isOperationalAccessUnlocked: boolean
 	endpointUrl: string
 	accountId?: string
+	email?: string
 	displayName?: string
 	orgId?: string
 	orgName?: string
@@ -35,10 +40,12 @@ export interface NormalizedMeowAccStatus {
 	seatHandle?: string
 	seatRole?: string
 	seatStatus?: string
+	clientInstallHash?: string
 	monthlyBudgetCapUsd?: number
 	currentMonthSpendUsd: number
 	capBreached: boolean
 	telemetryOptIn: boolean
+	proDeskUnlocked?: boolean
 	legalConsent?: MeowAccLegalConsentPayload
 	effectivePermissions: MeowAccPermissionsPayload
 	permissionsSummaryLine: string
@@ -152,26 +159,84 @@ export function nextAllowedPosture(perms: MeowAccPermissionsPayload, current: Ex
 }
 
 function normalizeWorkspace(ws: MeowAccWorkspaceOption, activeOrgId?: string): NormalizedMeowAccWorkspace {
+	const orgId = ws.orgId ?? ws.org_id ?? ""
 	return {
-		orgId: ws.orgId,
-		name: ws.name || ws.orgName || ws.orgId,
+		orgId,
+		name: ws.name || ws.orgName || orgId,
 		tier: (ws.tier || ws.planTier || "studio").toLowerCase(),
-		costCenterCode: ws.costCenterCode ?? "",
-		seatLimit: ws.seatLimit ?? 1,
+		costCenterCode: ws.costCenterCode ?? ws.cost_center_code ?? "",
+		seatLimit: ws.seatLimit ?? ws.seat_limit ?? 1,
 		role: ws.role ?? "member",
-		seatStatus: ws.seatStatus ?? "active",
-		active: Boolean(ws.active || (activeOrgId && ws.orgId === activeOrgId)),
+		seatStatus: ws.seatStatus ?? ws.seat_status ?? "active",
+		active: Boolean(ws.active || (activeOrgId && orgId === activeOrgId)),
+		finopsEnabled: ws.finopsEnabled ?? ws.finops_enabled,
+		tierSubscribed: ws.tierSubscribed ?? ws.tier_subscribed,
+		subscriptionStatus: ws.subscriptionStatus ?? ws.subscription_status,
+	}
+}
+
+function normalizeLegalConsent(
+	raw?: MeowAccLegalConsentPayload | null,
+): MeowAccLegalConsentPayload | undefined {
+	if (!raw) return undefined
+	const termsVersion = raw.termsVersion ?? raw.terms_version
+	const privacyVersion = raw.privacyVersion ?? raw.privacy_version
+	const telemetryPolicyVersion = raw.telemetryPolicyVersion ?? raw.telemetry_policy_version
+	const acceptedAt = raw.acceptedAt ?? raw.accepted_at
+	if (!termsVersion && !privacyVersion && !telemetryPolicyVersion && !acceptedAt) {
+		return undefined
+	}
+	return {
+		termsVersion,
+		privacyVersion,
+		telemetryPolicyVersion,
+		acceptedAt,
+	}
+}
+
+function normalizePermissions(
+	derived: MeowAccPermissionsPayload,
+	raw?: MeowAccPermissionsPayload | MeowAccRawPermissionsPayload,
+): MeowAccPermissionsPayload {
+	if (!raw) return derived
+	const r = raw as MeowAccRawPermissionsPayload
+	return {
+		tier: r.tier ?? derived.tier,
+		tierLabel: r.tierLabel ?? r.tier_label ?? derived.tierLabel,
+		seatLimit: r.seatLimit ?? r.seat_limit ?? derived.seatLimit,
+		maxConcurrentWorkspaces:
+			r.maxConcurrentWorkspaces ?? r.max_concurrent_workspaces ?? derived.maxConcurrentWorkspaces,
+		allowedPostures: r.allowedPostures ?? r.allowed_postures ?? derived.allowedPostures,
+		agentSwarmEnabled: r.agentSwarmEnabled ?? r.agent_swarm_enabled ?? derived.agentSwarmEnabled,
+		specialistTeamsEnabled:
+			r.specialistTeamsEnabled ?? r.specialist_teams_enabled ?? derived.specialistTeamsEnabled,
+		criticalReviewEnabled:
+			r.criticalReviewEnabled ?? r.critical_review_enabled ?? derived.criticalReviewEnabled,
+		swarmRadarEnabled: r.swarmRadarEnabled ?? r.swarm_radar_enabled ?? derived.swarmRadarEnabled,
+		proDeskRankings: r.proDeskRankings ?? r.pro_desk_rankings ?? derived.proDeskRankings,
+		canManageSeats: r.canManageSeats ?? r.can_manage_seats ?? derived.canManageSeats,
+		canManageBudgets: r.canManageBudgets ?? r.can_manage_budgets ?? derived.canManageBudgets,
+		canViewStatements: r.canViewStatements ?? r.can_view_statements ?? derived.canViewStatements,
+		canRotateDeskKey: r.canRotateDeskKey ?? r.can_rotate_desk_key ?? derived.canRotateDeskKey,
+		orgGuardrailsEnforced:
+			r.orgGuardrailsEnforced ?? r.org_guardrails_enforced ?? derived.orgGuardrailsEnforced,
 	}
 }
 
 export function normalizeMeowAccSummary(raw?: MeowAccSummaryPayload | null): NormalizedMeowAccStatus {
-	if (!raw || !raw.authenticated) {
+	const accountId = raw?.accountId ?? raw?.account_id
+	const isAuthenticated = Boolean(
+		raw && (raw.authenticated === true || (raw.authenticated !== false && Boolean(accountId || raw.bearerToken || raw.bearer_token))),
+	)
+	const endpointUrl = raw?.endpointUrl ?? raw?.endpoint_url ?? DEFAULT_MEOWACC_ENDPOINT
+
+	if (!raw || !isAuthenticated) {
 		const perms = deriveMeowAccPermissions("solo", "member", false)
 		return {
 			authenticated: false,
 			legalAccepted: false,
 			isOperationalAccessUnlocked: false,
-			endpointUrl: raw?.endpointUrl || DEFAULT_MEOWACC_ENDPOINT,
+			endpointUrl: endpointUrl || DEFAULT_MEOWACC_ENDPOINT,
 			currentMonthSpendUsd: 0,
 			capBreached: false,
 			telemetryOptIn: false,
@@ -181,38 +246,45 @@ export function normalizeMeowAccSummary(raw?: MeowAccSummaryPayload | null): Nor
 		}
 	}
 
-	const derived = deriveMeowAccPermissions(raw.planTier ?? "solo", raw.seatRole ?? "member", Boolean(raw.capBreached))
-	const effectivePermissions: MeowAccPermissionsPayload = raw.nativePermissions
-		? { ...derived, ...raw.nativePermissions }
-		: raw.permissions
-			? { ...derived, ...raw.permissions }
-			: derived
+	const planTier = raw.planTier ?? raw.plan_tier
+	const seatRole = raw.seatRole ?? raw.seat_role
+	const capBreached = Boolean(raw.capBreached ?? raw.cap_breached)
+	const derived = deriveMeowAccPermissions(planTier ?? "solo", seatRole ?? "member", capBreached)
+	const rawPerms = raw.nativePermissions ?? raw.native_permissions ?? raw.permissions
+	const effectivePermissions = normalizePermissions(derived, rawPerms)
 
-	const legalAccepted = Boolean(raw.legalAccepted)
-	const seatSuspended = (raw.seatStatus ?? "").trim().toLowerCase() === "suspended"
-	const isOperationalAccessUnlocked = Boolean(raw.authenticated && legalAccepted && !seatSuspended)
-	const workspaces = (raw.workspaces ?? []).map((ws) => normalizeWorkspace(ws, raw.orgId))
+	const legalConsent = normalizeLegalConsent(raw.legalConsent ?? raw.legal_consent)
+	const legalAccepted = Boolean(raw.legalAccepted ?? Boolean(legalConsent?.termsVersion))
+	const seatStatus = raw.seatStatus ?? raw.seat_status
+	const seatSuspended = (seatStatus ?? "").trim().toLowerCase() === "suspended"
+	const isOperationalAccessUnlocked = Boolean(isAuthenticated && legalAccepted && !seatSuspended)
+	const orgId = raw.orgId ?? raw.org_id
+	const workspaces = (raw.workspaces ?? []).map((ws) => normalizeWorkspace(ws, orgId))
+	const monthlyCap = raw.monthlyBudgetCapUsd ?? raw.monthly_budget_cap_usd
 
 	return {
 		authenticated: true,
 		legalAccepted,
 		isOperationalAccessUnlocked,
-		endpointUrl: raw.endpointUrl || DEFAULT_MEOWACC_ENDPOINT,
-		accountId: raw.accountId,
-		displayName: raw.displayName,
-		orgId: raw.orgId,
-		orgName: raw.orgName,
-		planTier: raw.planTier,
-		costCenterCode: raw.costCenterCode,
-		seatId: raw.seatId,
-		seatHandle: raw.seatHandle,
-		seatRole: raw.seatRole,
-		seatStatus: raw.seatStatus,
-		monthlyBudgetCapUsd: raw.monthlyBudgetCapUsd,
-		currentMonthSpendUsd: raw.currentMonthSpendUsd ?? 0,
-		capBreached: Boolean(raw.capBreached),
-		telemetryOptIn: Boolean(raw.telemetryOptIn ?? false),
-		legalConsent: raw.legalConsent,
+		endpointUrl: endpointUrl || DEFAULT_MEOWACC_ENDPOINT,
+		accountId,
+		email: raw.email,
+		displayName: raw.displayName ?? raw.display_name,
+		orgId,
+		orgName: raw.orgName ?? raw.org_name,
+		planTier,
+		costCenterCode: raw.costCenterCode ?? raw.cost_center_code,
+		seatId: raw.seatId ?? raw.seat_id,
+		seatHandle: raw.seatHandle ?? raw.seat_handle ?? raw.email,
+		seatRole,
+		seatStatus,
+		clientInstallHash: raw.clientInstallHash ?? raw.client_install_hash,
+		monthlyBudgetCapUsd: typeof monthlyCap === "number" ? monthlyCap : undefined,
+		currentMonthSpendUsd: raw.currentMonthSpendUsd ?? raw.current_month_spend_usd ?? 0,
+		capBreached,
+		telemetryOptIn: Boolean(raw.telemetryOptIn ?? raw.telemetry_opt_in ?? false),
+		proDeskUnlocked: raw.proDeskUnlocked ?? raw.pro_desk_unlocked,
+		legalConsent,
 		effectivePermissions,
 		permissionsSummaryLine: formatPermissionsSummaryLine(effectivePermissions),
 		workspaces,

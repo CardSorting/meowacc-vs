@@ -53,6 +53,7 @@ export const SECRET_KEY_TO_RUNTIME_PROVIDER: Record<string, string> = Object.fro
 export const SECRET_FIELD_KEYS = new Set<string>([
 	...Object.keys(SECRET_KEY_TO_RUNTIME_PROVIDER),
 	"clineApiKey",
+	"meowaccBearerToken",
 	"dietcodeAccountId",
 	"authNonce",
 	"mcpOAuthSecrets",

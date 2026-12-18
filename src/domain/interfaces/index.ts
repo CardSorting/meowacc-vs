@@ -1,7 +1,12 @@
 // [LAYER: DOMAIN]
 import type { HostBridgeClientProvider } from "@domain/host-provider-types"
 import type { DietCodeMessage, HistoryItem } from "@domain/messages-dietcode"
-import type { IHeav3nsRuntimeClient } from "@domain/runtime-types"
+import type {
+	IHeav3nsRuntimeClient,
+	MeowAccDevicePollPayload,
+	MeowAccDeviceStartPayload,
+	MeowAccSummaryPayload,
+} from "@domain/runtime-types"
 
 export interface ChatHistoryStoreOptions {
 	/** Maximum number of recent chat metadata items retained (defaults to 100). */
@@ -211,6 +216,86 @@ export interface NativeVoiceCaptureResult {
 	durationMs: number
 }
 
+export interface MeowAccEnrollParams {
+	endpoint?: string
+	mode: "login" | "signup"
+	email: string
+	password: string
+	displayName?: string
+	workspaceName?: string
+	orgId?: string
+	tier?: string
+	deviceLabel?: string
+	acceptTerms: boolean
+	acceptPrivacy: boolean
+	acceptTelemetryPolicy: boolean
+	signal?: AbortSignal
+}
+
+export interface MeowAccDeviceStartParams {
+	endpoint?: string
+	provider?: string
+	clientName?: string
+	appVersion?: string
+	osFamily?: string
+	arch?: string
+	signal?: AbortSignal
+}
+
+export interface MeowAccTelemetryIngestResult {
+	accepted: number
+	enriched?: number
+	deduplicated?: number
+	rejectedPrivacy?: number
+	rejectedInvalid?: number
+}
+
+export interface IMeowAccTransportClient {
+	enroll(params: MeowAccEnrollParams): Promise<MeowAccSummaryPayload>
+	startDeviceFlow(params: MeowAccDeviceStartParams): Promise<MeowAccDeviceStartPayload>
+	pollDeviceFlow(params: {
+		endpoint?: string
+		deviceCode: string
+		signal?: AbortSignal
+	}): Promise<MeowAccDevicePollPayload>
+	getEntitlement(params: {
+		endpoint?: string
+		bearerToken: string
+		signal?: AbortSignal
+	}): Promise<MeowAccSummaryPayload>
+	switchWorkspace(params: {
+		endpoint?: string
+		bearerToken: string
+		orgId: string
+		signal?: AbortSignal
+	}): Promise<MeowAccSummaryPayload>
+	updateTelemetryOptIn(params: {
+		endpoint?: string
+		bearerToken: string
+		telemetryOptIn: boolean
+		signal?: AbortSignal
+	}): Promise<{ telemetryOptIn: boolean }>
+	logout(params: { endpoint?: string; bearerToken: string; signal?: AbortSignal }): Promise<void>
+	getCreditWatch(params: {
+		endpoint?: string
+		bearerToken?: string
+		provider?: string
+		signal?: AbortSignal
+	}): Promise<unknown>
+	getHarnessTrends(params: {
+		endpoint?: string
+		bearerToken?: string
+		query?: Record<string, unknown>
+		signal?: AbortSignal
+	}): Promise<unknown>
+	ingestTelemetryEvents(params: {
+		endpoint?: string
+		bearerToken: string
+		events: Record<string, unknown>[]
+		signal?: AbortSignal
+	}): Promise<MeowAccTelemetryIngestResult>
+}
+
 export interface INativeVoiceCapture {
 	start(): Promise<{ backend: string }>
 	stop(): Promise<NativeVoiceCaptureResult>
@@ -238,6 +323,7 @@ let activeDomainHostProvider: IHostProvider | null = null
 let activeDomainSecurityGuard: ISecurityGuard | null = null
 let activeDomainAudioTranscriber: IAudioTranscriber | null = null
 let activeDomainNativeVoiceCapture: INativeVoiceCapture | null = null
+let activeDomainMeowAccTransport: IMeowAccTransportClient | null = null
 
 export function registerDomainLogger(logger: ILogger): void {
 	activeDomainLogger = logger
@@ -283,6 +369,14 @@ export function registerNativeVoiceCapture(capture: INativeVoiceCapture): void {
 
 export function getNativeVoiceCapture(): INativeVoiceCapture | null {
 	return activeDomainNativeVoiceCapture
+}
+
+export function registerMeowAccTransport(transport: IMeowAccTransportClient | null): void {
+	activeDomainMeowAccTransport = transport
+}
+
+export function getMeowAccTransport(): IMeowAccTransportClient | null {
+	return activeDomainMeowAccTransport
 }
 
 export type { IHeav3nsRuntimeClient }

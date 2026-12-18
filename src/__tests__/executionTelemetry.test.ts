@@ -5,7 +5,10 @@ import {
 	getOnboardingStatus,
 	setTelemetryOptIn,
 	signInMeowAcc,
+	signOutMeowAcc,
+	switchMeowAccWorkspace,
 } from "@core/controller/runtime/index"
+import { getMeowAccTransport, type IMeowAccTransportClient, registerMeowAccTransport } from "@domain/interfaces/index"
 import {
 	formatCompactTimingSummary,
 	formatDetailedTimingSummary,
@@ -15,7 +18,7 @@ import {
 import { ExecutionTelemetryTracker } from "@core/runtime/executionTelemetryTracker"
 import type { IHeav3nsRuntimeClient, RuntimePushEvent } from "@domain/runtime-types"
 import { RuntimeServiceClient } from "@generated/client/rpc-client"
-import { BooleanRequest, EmptyRequest } from "@shared/proto/dietcode/common"
+import { BooleanRequest, EmptyRequest, StringRequest } from "@shared/proto/dietcode/common"
 import { MeowAccSignInRequest, OnboardingCompleteRequest } from "@shared/proto/dietcode/runtime"
 import { createTestRpcHarness, type TestRpcHarness } from "@testing/harness"
 import { afterEach, describe, expect, it } from "vitest"
@@ -390,5 +393,126 @@ describe("Onboarding & Telemetry Consent Controller Sync", () => {
 		const statusRes = await getOnboardingStatus(controller, EmptyRequest.create({}))
 		const statusJson = JSON.parse(statusRes.json)
 		expect(statusJson.providerReadiness.baseUrl).toBe("http://127.0.0.1:11434")
+	})
+
+	it("syncs signup, telemetry opt-in, workspace token rotation, and server logout via direct IMeowAccTransportClient when runtime is offline", async () => {
+		const prevTransport = getMeowAccTransport()
+		const calls: Array<{ op: string; args: unknown }> = []
+		const mockTransport: IMeowAccTransportClient = {
+			async enroll(params) {
+				calls.push({ op: "enroll", args: params })
+				return {
+					authenticated: true,
+					bearer_token: "meow_tok_direct_1",
+					account_id: "usr_direct",
+					email: params.email,
+					display_name: params.displayName ?? "Direct Pilot",
+					org_id: "org_solo",
+					org_name: "Direct Studio",
+					plan_tier: "studio",
+					seat_role: "owner",
+					seat_status: "active",
+					client_install_hash: "inst_direct_1",
+					telemetry_opt_in: true,
+					legal_consent: { terms_version: "2026.12", privacy_version: "2026.12", telemetry_policy_version: "2026.12" },
+					workspaces: [
+						{ org_id: "org_solo", name: "Direct Studio", tier: "studio", active: true },
+						{ org_id: "org_ent", name: "Enterprise Org", tier: "enterprise", active: false },
+					],
+				}
+			},
+			async startDeviceFlow() {
+				return { deviceCode: "dev_1", userCode: "MEOW-111111", verificationUri: "https://meowacc.com/auth/device" }
+			},
+			async pollDeviceFlow() {
+				return { status: "pending" }
+			},
+			async getEntitlement(params) {
+				calls.push({ op: "getEntitlement", args: params })
+				return {
+					authenticated: true,
+					account_id: "usr_direct",
+					org_id: "org_ent",
+					plan_tier: "enterprise",
+					telemetry_opt_in: false,
+					legal_consent: { terms_version: "2026.12", privacy_version: "2026.12" },
+				}
+			},
+			async switchWorkspace(params) {
+				calls.push({ op: "switchWorkspace", args: params })
+				return {
+					authenticated: true,
+					bearer_token: "meow_tok_direct_rotated",
+					account_id: "usr_direct",
+					org_id: params.orgId,
+					org_name: "Enterprise Org",
+					plan_tier: "enterprise",
+					telemetry_opt_in: false,
+					legal_consent: { terms_version: "2026.12", privacy_version: "2026.12" },
+				}
+			},
+			async updateTelemetryOptIn(params) {
+				calls.push({ op: "updateTelemetryOptIn", args: params })
+				return { telemetryOptIn: params.telemetryOptIn }
+			},
+			async logout(params) {
+				calls.push({ op: "logout", args: params })
+			},
+			async getCreditWatch() {
+				return { standing: "AAA" }
+			},
+			async getHarnessTrends() {
+				return { passRate: 0.99 }
+			},
+			async ingestTelemetryEvents() {
+				return { accepted: 1 }
+			},
+		}
+
+		registerMeowAccTransport(mockTransport)
+		try {
+			harness = createTestRpcHarness({ runtime: null })
+			const { controller } = harness
+
+			const signInRes = await signInMeowAcc(
+				controller,
+				MeowAccSignInRequest.create({
+					mode: "signup",
+					email: "direct@meowacc.dev",
+					password: "direct-test-value",
+					displayName: "Direct Pilot",
+					workspaceName: "Direct Studio",
+					tier: "studio",
+					acceptTerms: true,
+					acceptPrivacy: true,
+					acceptTelemetry: true,
+				}),
+			)
+			expect(signInRes.ok).toBe(true)
+			const signedIn = JSON.parse(signInRes.json)
+			expect(signedIn.authenticated).toBe(true)
+			expect(signedIn.clientInstallHash).toBe("inst_direct_1")
+			expect(controller.storage.secrets.get("meowaccBearerToken")).toBe("meow_tok_direct_1")
+
+			const optOutRes = await setTelemetryOptIn(controller, BooleanRequest.create({ value: false }))
+			expect(JSON.parse(optOutRes.json)).toMatchObject({ telemetryOptIn: false, syncedWithMeowAcc: true })
+			expect(calls.some((c) => c.op === "updateTelemetryOptIn")).toBe(true)
+
+			const switched = await switchMeowAccWorkspace(controller, StringRequest.create({ value: "org_ent" }))
+			expect(switched.ok).toBe(true)
+			expect(controller.storage.secrets.get("meowaccBearerToken")).toBe("meow_tok_direct_rotated")
+
+			const telRes = await getExecutionTelemetry(controller, EmptyRequest.create({}))
+			const telJson = JSON.parse(telRes.json)
+			expect(telJson.creditWatch).toEqual({ standing: "AAA" })
+			expect(telJson.harnessTrends).toBeNull()
+
+			const outRes = await signOutMeowAcc(controller, EmptyRequest.create({}))
+			expect(outRes.ok).toBe(true)
+			expect(calls.some((c) => c.op === "logout")).toBe(true)
+			expect(controller.storage.secrets.get("meowaccBearerToken")).toBeUndefined()
+		} finally {
+			registerMeowAccTransport(prevTransport)
+		}
 	})
 })

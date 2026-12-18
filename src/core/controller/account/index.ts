@@ -1,8 +1,14 @@
 /** [LAYER: CORE] */
 import { getHostProvider } from "@domain/interfaces/index"
+import {
+	persistMeowAccBinding,
+	pollMeowAccDeviceFlowUnified,
+	signOutMeowAccUnified,
+	startMeowAccDeviceFlowUnified,
+} from "@core/controller/meowaccTransportBridge"
 import type { IController } from "@core/controller/types"
 import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
-import type { MeowAccDevicePollPayload, MeowAccDeviceStartPayload, MeowAccSummaryPayload } from "@domain/runtime-types"
+import type { MeowAccDeviceStartPayload, MeowAccSummaryPayload } from "@domain/runtime-types"
 import {
 	AuthState,
 	type GetOrganizationCreditsRequest,
@@ -72,27 +78,21 @@ export async function startMeowAccDeviceLinkFlow(
 	controller: IController,
 	options: { endpoint?: string; provider?: string } = {},
 ): Promise<MeowAccDeviceStartPayload> {
-	const rt = await controller.ensureRuntime()
-	if (!rt) {
-		return {}
-	}
-
-	const startParams: Record<string, unknown> = {}
-	if (options.endpoint?.trim()) startParams.endpoint = options.endpoint.trim()
-	if (options.provider?.trim()) startParams.provider = options.provider.trim()
-
-	const res = await rt.request<MeowAccDeviceStartPayload>("meowaccDeviceStart", startParams).catch(() => undefined)
-	const verificationUri = res?.verificationUri ?? ""
+	const { payload: res, via } = await startMeowAccDeviceFlowUnified(controller, options).catch(() => ({
+		payload: {} as MeowAccDeviceStartPayload,
+		via: "direct" as const,
+	}))
+	const verificationUri = res?.verificationUri ?? res?.verification_uri ?? ""
 	if (verificationUri) {
 		await getHostProvider().hostBridge.envClient.openExternal({ value: verificationUri }).catch(() => undefined)
 	}
 
-	if (res?.deviceCode) {
+	const deviceCode = res?.deviceCode ?? res?.device_code
+	if (deviceCode) {
 		cancelMeowAccDeviceLinkFlow(controller)
-		const deviceCode = res.deviceCode
 		const endpointUrl = res.endpointUrl ?? options.endpoint?.trim() ?? ""
-		const intervalMs = Math.max(1500, (res.intervalSecs ?? 2) * 1000)
-		const expiresInMs = Math.max(30_000, (res.expiresInSecs ?? 300) * 1000)
+		const intervalMs = Math.max(1500, (res.intervalSecs ?? res.interval_secs ?? 2) * 1000)
+		const expiresInMs = Math.max(30_000, (res.expiresInSecs ?? res.expires_in_secs ?? 300) * 1000)
 		const startedAt = Date.now()
 		let timer: ReturnType<typeof setTimeout> | undefined
 		let cancelled = false
@@ -100,10 +100,10 @@ export async function startMeowAccDeviceLinkFlow(
 
 		const flowState = {
 			deviceCode,
-			userCode: res.userCode ?? "",
+			userCode: res.userCode ?? res.user_code ?? "",
 			verificationUri,
 			endpointUrl,
-			authProvider: res.authProvider ?? options.provider,
+			authProvider: res.authProvider ?? res.auth_provider ?? options.provider,
 			expiresAtMs: startedAt + expiresInMs,
 			status: "waiting" as const,
 		}
@@ -153,28 +153,34 @@ export async function startMeowAccDeviceLinkFlow(
 		}
 
 		const pollOnce = async () => {
-			if (cancelled || Date.now() - startedAt > expiresInMs || !controller.runtime?.isRunning()) {
+			if (cancelled || Date.now() - startedAt > expiresInMs || (via === "runtime" && !controller.runtime?.isRunning())) {
 				cancelPoll()
 				if (!cancelled) {
 					await emitDeviceStatus("expired")
 				}
 				return
 			}
-			const pollParams: Record<string, unknown> = { deviceCode }
-			if (endpointUrl) pollParams.endpoint = endpointUrl
-			const pollRes = await controller.runtime
-				.request<MeowAccDevicePollPayload>("meowaccDevicePoll", pollParams)
-				.catch(() => undefined)
+			const pollRes = await pollMeowAccDeviceFlowUnified(controller, {
+				deviceCode,
+				endpoint: endpointUrl || undefined,
+				via,
+			})
 			if (cancelled) return
 
 			if (pollRes?.status === "approved" || pollRes?.authenticated) {
 				const summary =
+					pollRes.binding ??
 					pollRes.summary ??
-					(await controller.runtime.request<MeowAccSummaryPayload>("meowaccStatus", { sync: true }).catch(() => undefined))
+					(via === "runtime"
+						? await controller.runtime?.request<MeowAccSummaryPayload>("meowaccStatus", { sync: true }).catch(() => undefined)
+						: undefined)
 				cancelPoll()
-				await emitDeviceStatus("approved")
 				if (summary) {
+					await persistMeowAccBinding(controller, summary, endpointUrl)
+					await emitDeviceStatus("approved")
 					await controller.applyMeowAccSummary(summary)
+				} else {
+					await emitDeviceStatus("approved")
 				}
 				return
 			}
@@ -204,9 +210,7 @@ export async function accountLoginClicked(controller: IController, _request: Emp
 
 export async function accountLogoutClicked(controller: IController, _request: EmptyRequest): Promise<Empty> {
 	cancelMeowAccDeviceLinkFlow(controller)
-	if (controller.runtime?.isRunning()) {
-		await controller.runtime.request("meowaccSignOut", {}).catch(() => undefined)
-	}
+	await signOutMeowAccUnified(controller)
 	await controller.applyMeowAccSummary(null)
 	return Empty.create({})
 }

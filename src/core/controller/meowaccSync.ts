@@ -4,7 +4,7 @@ import type { MeowAccSessionManager, NormalizedMeowAccStatus } from "@core/runti
 import type { ExecutionPostureSlug, IHeav3nsRuntimeClient, MeowAccSummaryPayload } from "@domain/runtime-types"
 import { AuthState, UserInfo } from "@shared/proto/dietcode/account"
 import { RuntimeEventMessage } from "@shared/proto/dietcode/runtime"
-import type { IStorageContext } from "@domain/interfaces/index"
+import { getMeowAccTransport, type IStorageContext } from "@domain/interfaces/index"
 
 interface MeowAccSyncHost {
 	storage: IStorageContext
@@ -46,7 +46,7 @@ export async function applyMeowAccSummaryToController(
 
 	await host.storage.globalState.update("meowaccAuthenticated", status.authenticated)
 	await host.storage.globalState.update("legalAccepted", status.legalAccepted)
-	if (summary?.telemetryOptIn !== undefined) {
+	if (summary?.telemetryOptIn !== undefined || summary?.telemetry_opt_in !== undefined) {
 		await host.storage.globalState.update("telemetryOptIn", status.telemetryOptIn)
 	}
 	if (status.planTier) {
@@ -62,11 +62,26 @@ export async function applyMeowAccSummaryToController(
 
 	if (status.authenticated) {
 		host.meowaccSession.startHeartbeat(async () => {
-			const rt = host.getRuntime()
-			if (!rt?.isRunning()) return
 			const heartbeatEpoch = host.getEpoch()
-			const synced = await rt.request<MeowAccSummaryPayload>("meowaccStatus", { sync: true })
-			await applyMeowAccSummaryToController(host, synced, heartbeatEpoch)
+			const rt = host.getRuntime()
+			if (rt?.isRunning()) {
+				const synced = await rt.request<MeowAccSummaryPayload>("meowaccStatus", { sync: true })
+				await applyMeowAccSummaryToController(host, synced, heartbeatEpoch)
+				return
+			}
+			const bearerToken = host.storage.secrets.get("meowaccBearerToken")?.trim()
+			const transport = getMeowAccTransport()
+			if (!bearerToken || !transport) return
+			const endpointUrl = host.storage.globalState.get<string>("meowaccEndpointUrl") || status.endpointUrl
+			try {
+				const synced = await transport.getEntitlement({ endpoint: endpointUrl, bearerToken })
+				await applyMeowAccSummaryToController(host, synced, heartbeatEpoch)
+			} catch (err) {
+				if (typeof err === "object" && err !== null && (err as { status?: number }).status === 401) {
+					await host.storage.secrets.update("meowaccBearerToken", undefined)
+					await applyMeowAccSummaryToController(host, null, heartbeatEpoch)
+				}
+			}
 		})
 	} else {
 		host.meowaccSession.stopHeartbeat()

@@ -1,5 +1,14 @@
 /** [LAYER: CORE] */
 import { cancelMeowAccDeviceLinkFlow, startMeowAccDeviceLinkFlow } from "@core/controller/account/index"
+import {
+	enrollMeowAccUnified,
+	fetchCreditWatchUnified,
+	fetchHarnessTrendsUnified,
+	fetchMeowAccEntitlementUnified,
+	signOutMeowAccUnified,
+	switchMeowAccWorkspaceUnified,
+	syncTelemetryOptInUnified,
+} from "@core/controller/meowaccTransportBridge"
 import { normalizeProviderId, normalizeWebviewProviderId } from "@core/controller/providerMapping"
 import type { IController } from "@core/controller/types"
 import { normalizeMeowAccSummary } from "@core/runtime/meowaccSession"
@@ -42,15 +51,23 @@ export async function getOnboardingStatus(
 	let availableProviders: unknown[] = []
 	if (controller.runtime?.isRunning()) {
 		const [meowRes, provRes] = await Promise.allSettled([
-			controller.runtime.request<MeowAccSummaryPayload>("meowaccStatus", { sync: false }, { signal: context?.signal }),
+			fetchMeowAccEntitlementUnified(controller, { sync: false, signal: context?.signal }),
 			controller.runtime.request<{ providers?: unknown[] }>("providers.list", {}, { signal: context?.signal }),
 		])
-		if (meowRes.status === "fulfilled") {
+		if (meowRes.status === "fulfilled" && meowRes.value) {
 			meowacc = meowRes.value
 			await controller.applyMeowAccSummary(meowacc)
 		}
 		if (provRes.status === "fulfilled" && Array.isArray(provRes.value?.providers)) {
 			availableProviders = provRes.value.providers
+		}
+	} else {
+		const direct = await fetchMeowAccEntitlementUnified(controller, { sync: false, signal: context?.signal }).catch(
+			() => undefined,
+		)
+		if (direct) {
+			meowacc = direct
+			await controller.applyMeowAccSummary(meowacc)
 		}
 	}
 
@@ -157,12 +174,16 @@ export async function completeOnboarding(
 	}
 
 	const legalAccepted = Boolean(request.acceptTerms && request.acceptPrivacy)
+	const telemetryOptIn = Boolean(request.acceptTelemetry)
 	await controller.updatePersistedSettings({
 		welcomeViewCompleted: true,
 		isNewUser: false,
-		telemetryOptIn: Boolean(request.acceptTelemetry),
+		telemetryOptIn,
 		...(legalAccepted ? { legalAccepted: true, legalAcceptedAt: Date.now() } : {}),
 	})
+	if (!request.skipped) {
+		await syncTelemetryOptInUnified(controller, telemetryOptIn).catch(() => undefined)
+	}
 
 	await controller.runtimeEventsSubscriptions.broadcast(
 		RuntimeEventMessage.create({
@@ -205,34 +226,22 @@ export async function signInMeowAcc(
 			return RuntimeJsonResponse.create({ ok: false, json: "{}", error: validatedEndpoint.error })
 		}
 	}
-	const rt = await controller.ensureRuntime()
-	if (!rt) {
-		return RuntimeJsonResponse.create({
-			ok: false,
-			json: "{}",
-			error: "heav3ns-micro runtime is not running",
-		})
-	}
-
 	try {
 		const rawMode = (request.mode || "login").trim().toLowerCase()
-		const normalizedMode = rawMode === "register" ? "signup" : rawMode
-		const summary = await rt.request<MeowAccSummaryPayload>(
-			"meowaccSignIn",
-			{
-				mode: normalizedMode,
-				...(request.email ? { email: request.email } : {}),
-				...(request.password ? { password: request.password } : {}),
-				...(request.displayName ? { displayName: request.displayName } : {}),
-				...(request.workspaceName ? { workspaceName: request.workspaceName } : {}),
-				...(request.tier ? { tier: request.tier } : {}),
-				...(request.endpoint ? { endpoint: request.endpoint } : {}),
-				acceptTerms: Boolean(request.acceptTerms),
-				acceptPrivacy: Boolean(request.acceptPrivacy),
-				acceptTelemetry: Boolean(request.acceptTelemetry),
-			},
-			{ signal: context?.signal },
-		)
+		const normalizedMode = rawMode === "register" || rawMode === "signup" ? "signup" : "login"
+		const summary = await enrollMeowAccUnified(controller, {
+			mode: normalizedMode,
+			email: request.email,
+			password: request.password,
+			displayName: request.displayName,
+			workspaceName: request.workspaceName,
+			tier: request.tier,
+			endpoint: request.endpoint,
+			acceptTerms: Boolean(request.acceptTerms),
+			acceptPrivacy: Boolean(request.acceptPrivacy),
+			acceptTelemetry: Boolean(request.acceptTelemetry),
+			signal: context?.signal,
+		})
 
 		const normalized = await controller.applyMeowAccSummary(summary)
 		return RuntimeJsonResponse.create({ ok: true, json: JSON.stringify(normalized) })
@@ -254,24 +263,20 @@ export async function getExecutionTelemetry(
 	const snapshot = controller.getExecutionTelemetrySnapshot()
 	const sessionMetrics = aggregateSessionMetrics(controller, globalAll)
 
-	let meowacc: MeowAccSummaryPayload | null = null
 	let creditWatch: unknown = null
 	let harnessTrends: unknown = null
 
-	if (controller.runtime?.isRunning()) {
-		meowacc = await controller.runtime
-			.request<MeowAccSummaryPayload>("meowaccStatus", { sync: false }, { signal: context?.signal })
-			.catch(() => null)
-	}
+	const meowacc =
+		(await fetchMeowAccEntitlementUnified(controller, { sync: false, signal: context?.signal }).catch(() => null)) ?? null
+	const normalizedMeow = meowacc ? normalizeMeowAccSummary(meowacc) : controller.meowaccSession.getStatus()
+	const telemetryOptIn = Boolean(meowacc?.telemetryOptIn ?? meowacc?.telemetry_opt_in ?? globalAll.telemetryOptIn ?? false)
+	const legalAccepted = Boolean(normalizedMeow.legalAccepted || globalAll.legalAccepted)
 
-	const telemetryOptIn = Boolean(meowacc?.telemetryOptIn ?? globalAll.telemetryOptIn ?? false)
-	const legalAccepted = Boolean(meowacc?.legalAccepted ?? globalAll.legalAccepted ?? false)
-
-	if (controller.runtime?.isRunning() && meowacc?.authenticated) {
+	if (normalizedMeow.authenticated) {
 		const [creditRes, trendsRes] = await Promise.allSettled([
-			controller.runtime.request<unknown>("meowaccCreditWatch", {}, { signal: context?.signal }),
+			fetchCreditWatchUnified(controller, { signal: context?.signal }),
 			telemetryOptIn
-				? controller.runtime.request<unknown>("meowaccHarnessTrends", {}, { signal: context?.signal })
+				? fetchHarnessTrendsUnified(controller, { signal: context?.signal })
 				: Promise.resolve(null),
 		])
 		if (creditRes.status === "fulfilled") creditWatch = creditRes.value
@@ -285,7 +290,7 @@ export async function getExecutionTelemetry(
 			telemetryOptIn,
 			legalAccepted,
 			sessionMetrics,
-			meowacc: meowacc ? normalizeMeowAccSummary(meowacc) : controller.meowaccSession.getStatus(),
+			meowacc: normalizedMeow,
 			chatStorage: controller.storage.chatHistory.getStats(),
 			creditWatch,
 			harnessTrends,
@@ -296,16 +301,18 @@ export async function getExecutionTelemetry(
 export async function setTelemetryOptIn(
 	controller: IController,
 	request: BooleanRequest,
-	_context?: RpcContext,
+	context?: RpcContext,
 ): Promise<RuntimeJsonResponse> {
 	const telemetryOptIn = Boolean(request.value)
 	await controller.updatePersistedSettings({ telemetryOptIn })
+	const syncRes = await syncTelemetryOptInUnified(controller, telemetryOptIn, context?.signal)
 	await controller.emitTelemetryUpdated()
 	return RuntimeJsonResponse.create({
 		ok: true,
 		json: JSON.stringify({
 			telemetryOptIn,
-			syncedWithMeowAcc: Boolean(controller.storage.globalState.get("meowaccAuthenticated")),
+			syncedWithMeowAcc: syncRes.syncedWithMeowAcc,
+			...(syncRes.syncError ? { syncError: syncRes.syncError } : {}),
 		}),
 	})
 }
@@ -355,12 +362,15 @@ export async function syncMeowAccEntitlement(
 	_request: EmptyRequest,
 	context?: RpcContext,
 ): Promise<RuntimeJsonResponse> {
-	const rt = await controller.ensureRuntime()
-	if (!rt) {
-		return RuntimeJsonResponse.create({ ok: false, json: "{}", error: "heav3ns-micro runtime is not running" })
-	}
 	try {
-		const summary = await rt.request<MeowAccSummaryPayload>("meowaccStatus", { sync: true }, { signal: context?.signal })
+		const summary = await fetchMeowAccEntitlementUnified(controller, { sync: true, signal: context?.signal })
+		if (!summary) {
+			return RuntimeJsonResponse.create({
+				ok: false,
+				json: JSON.stringify(controller.meowaccSession.getStatus()),
+				error: "heav3ns-micro runtime is not running and no MEOW/ACC session token is stored",
+			})
+		}
 		const normalized = await controller.applyMeowAccSummary(summary)
 		return RuntimeJsonResponse.create({ ok: true, json: JSON.stringify(normalized) })
 	} catch (error) {
@@ -377,16 +387,8 @@ export async function switchMeowAccWorkspace(
 	request: StringRequest,
 	context?: RpcContext,
 ): Promise<RuntimeJsonResponse> {
-	const rt = await controller.ensureRuntime()
-	if (!rt) {
-		return RuntimeJsonResponse.create({ ok: false, json: "{}", error: "heav3ns-micro runtime is not running" })
-	}
 	try {
-		const summary = await rt.request<MeowAccSummaryPayload>(
-			"meowaccSwitchOrg",
-			{ orgId: request.value },
-			{ signal: context?.signal },
-		)
+		const summary = await switchMeowAccWorkspaceUnified(controller, request.value, context?.signal)
 		const normalized = await controller.applyMeowAccSummary(summary)
 		return RuntimeJsonResponse.create({ ok: true, json: JSON.stringify(normalized) })
 	} catch (error) {
@@ -404,9 +406,7 @@ export async function signOutMeowAcc(
 	context?: RpcContext,
 ): Promise<RuntimeJsonResponse> {
 	cancelMeowAccDeviceLinkFlow(controller)
-	if (controller.runtime?.isRunning()) {
-		await controller.runtime.request("meowaccSignOut", {}, { signal: context?.signal }).catch(() => undefined)
-	}
+	await signOutMeowAccUnified(controller, context?.signal)
 	const normalized = await controller.applyMeowAccSummary(null)
 	return RuntimeJsonResponse.create({ ok: true, json: JSON.stringify(normalized) })
 }

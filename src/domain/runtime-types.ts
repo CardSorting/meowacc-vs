@@ -234,16 +234,26 @@ export interface RuntimeCheckpointPreview {
 }
 
 export interface MeowAccWorkspaceOption {
-	orgId: string
+	orgId?: string
+	org_id?: string
 	name?: string
 	orgName?: string
 	tier?: string
 	planTier?: string
 	costCenterCode?: string
+	cost_center_code?: string
 	seatLimit?: number
+	seat_limit?: number
 	role?: string
 	seatStatus?: string
+	seat_status?: string
 	active?: boolean
+	finopsEnabled?: boolean
+	finops_enabled?: boolean
+	tierSubscribed?: boolean
+	tier_subscribed?: boolean
+	subscriptionStatus?: string
+	subscription_status?: string
 }
 
 export interface MeowAccPermissionsPayload {
@@ -264,50 +274,119 @@ export interface MeowAccPermissionsPayload {
 	orgGuardrailsEnforced: boolean
 }
 
+export interface MeowAccRawPermissionsPayload {
+	tier?: string
+	tierLabel?: string
+	tier_label?: string
+	seatLimit?: number
+	seat_limit?: number
+	maxConcurrentWorkspaces?: number
+	max_concurrent_workspaces?: number
+	allowedPostures?: string[]
+	allowed_postures?: string[]
+	agentSwarmEnabled?: boolean
+	agent_swarm_enabled?: boolean
+	specialistTeamsEnabled?: boolean
+	specialist_teams_enabled?: boolean
+	criticalReviewEnabled?: boolean
+	critical_review_enabled?: boolean
+	swarmRadarEnabled?: boolean
+	swarm_radar_enabled?: boolean
+	proDeskRankings?: boolean
+	pro_desk_rankings?: boolean
+	canManageSeats?: boolean
+	can_manage_seats?: boolean
+	canManageBudgets?: boolean
+	can_manage_budgets?: boolean
+	canViewStatements?: boolean
+	can_view_statements?: boolean
+	canRotateDeskKey?: boolean
+	can_rotate_desk_key?: boolean
+	orgGuardrailsEnforced?: boolean
+	org_guardrails_enforced?: boolean
+}
+
 export interface MeowAccLegalConsentPayload {
 	termsVersion?: string
+	terms_version?: string
 	privacyVersion?: string
+	privacy_version?: string
 	telemetryPolicyVersion?: string
+	telemetry_policy_version?: string
 	acceptedAt?: string | number
+	accepted_at?: string | number
 }
 
 export interface MeowAccSummaryPayload {
-	authenticated: boolean
+	authenticated?: boolean
 	legalAccepted?: boolean
 	endpointUrl?: string
+	endpoint_url?: string
+	bearerToken?: string
+	bearer_token?: string
+	tokenId?: string
+	token_id?: string
 	accountId?: string
+	account_id?: string
+	email?: string
 	displayName?: string
+	display_name?: string
 	orgId?: string
+	org_id?: string
 	orgName?: string
+	org_name?: string
 	planTier?: string
+	plan_tier?: string
 	costCenterCode?: string
+	cost_center_code?: string
 	seatId?: string
+	seat_id?: string
 	seatHandle?: string
+	seat_handle?: string
 	seatRole?: string
+	seat_role?: string
 	seatStatus?: string
-	monthlyBudgetCapUsd?: number
+	seat_status?: string
+	clientInstallHash?: string
+	client_install_hash?: string
+	monthlyBudgetCapUsd?: number | null
+	monthly_budget_cap_usd?: number | null
 	currentMonthSpendUsd?: number
+	current_month_spend_usd?: number
 	capBreached?: boolean
+	cap_breached?: boolean
 	telemetryOptIn?: boolean
+	telemetry_opt_in?: boolean
+	proDeskUnlocked?: boolean
+	pro_desk_unlocked?: boolean
 	workspaces?: MeowAccWorkspaceOption[]
-	nativePermissions?: MeowAccPermissionsPayload
-	permissions?: MeowAccPermissionsPayload
-	legalConsent?: MeowAccLegalConsentPayload
+	nativePermissions?: MeowAccPermissionsPayload | MeowAccRawPermissionsPayload
+	native_permissions?: MeowAccRawPermissionsPayload
+	permissions?: MeowAccPermissionsPayload | MeowAccRawPermissionsPayload
+	legalConsent?: MeowAccLegalConsentPayload | null
+	legal_consent?: MeowAccLegalConsentPayload | null
 }
 
 export interface MeowAccDeviceStartPayload {
 	endpointUrl?: string
 	deviceCode?: string
+	device_code?: string
 	userCode?: string
+	user_code?: string
 	verificationUri?: string
+	verification_uri?: string
 	expiresInSecs?: number
+	expires_in_secs?: number
 	intervalSecs?: number
+	interval_secs?: number
 	authProvider?: string
+	auth_provider?: string
 }
 
 export interface MeowAccDevicePollPayload {
 	status?: "pending" | "approved" | "expired" | "denied" | string
 	summary?: MeowAccSummaryPayload
+	binding?: MeowAccSummaryPayload
 	authenticated?: boolean
 }
 
