@@ -26,11 +26,6 @@ export function validateApiConfiguration(currentMode: Mode, apiConfiguration?: A
 				return "You must provide a valid API key or choose a different provider."
 			}
 			break
-		case "cline-pass":
-			if (!apiConfiguration.clineApiKey) {
-				return "You must provide a valid API key or choose a different provider."
-			}
-			break
 		case "cloudflare":
 			if (!apiConfiguration.cloudflareAccountId || !apiConfiguration.cloudflareApiToken) {
 				return "You must provide a valid Cloudflare Account ID and API Token."

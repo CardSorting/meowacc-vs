@@ -1,99 +1,40 @@
 /** [LAYER: UI] */
-import { Cloud, Cpu, KeyRound, RefreshCw, ShieldCheck } from "lucide-react"
+import {
+	CheckCircle2,
+	Cloud,
+	Copy,
+	Cpu,
+	ExternalLink,
+	Eye,
+	EyeOff,
+	KeyRound,
+	RefreshCw,
+	ShieldCheck,
+	X,
+} from "lucide-react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import { OnboardingRouteMeowAcc } from "./OnboardingRouteMeowAcc"
+import {
+	API_KEY_PROVIDERS,
+	type DeviceFlowView,
+	type IntelligenceRoute,
+	LOCAL_PROVIDERS,
+	type MeowAccStatusView,
+	type OnboardingStatusPayload,
+	getApiProviderOption,
+	getLocalProviderOption,
+} from "./onboardingTypes"
 
-export type OnboardingStep = 1 | 2 | 3
-export type IntelligenceRoute = "apikey" | "codex" | "local" | "meowacc"
-
-interface MeowAccWorkspace {
-	orgId: string
-	name: string
-	tier: string
-	active: boolean
-}
-
-export interface MeowAccStatusView {
-	authenticated?: boolean
-	legalAccepted?: boolean
-	isOperationalAccessUnlocked?: boolean
-	displayName?: string
-	orgId?: string
-	orgName?: string
-	planTier?: string
-	seatStatus?: string
-	telemetryOptIn?: boolean
-	permissionsSummaryLine?: string
-	effectivePermissions?: {
-		tierLabel?: string
-		allowedPostures?: string[]
-	}
-	legalConsent?: {
-		termsVersion?: string
-		privacyVersion?: string
-		telemetryPolicyVersion?: string
-	}
-	workspaces?: MeowAccWorkspace[]
-}
-
-export interface DeviceFlowView {
-	userCode?: string
-	verificationUri?: string
-	authProvider?: string
-	status?: string
-}
-
-export interface OnboardingStatusPayload {
-	welcomeViewCompleted?: boolean
-	isNewUser?: boolean
-	telemetryOptIn?: boolean
-	legalAccepted?: boolean
-	activePosture?: string
-	retiredProviderNotice?: string | null
-	runtimeHealth?: {
-		running?: boolean
-		version?: string
-		workspacePath?: string
-	}
-	providerReadiness?: {
-		provider?: string
-		model?: string
-		hasApiKey?: boolean
-		localZeroKey?: boolean
-		codexAuthenticated?: boolean
-		meowAuthenticated?: boolean
-		ready?: boolean
-	}
-	meowacc?: MeowAccStatusView | null
-	deviceFlow?: DeviceFlowView | null
-}
-
-const API_KEY_PROVIDERS = [
-	{ id: "anthropic", label: "Anthropic (Claude)", portal: "https://console.anthropic.com/settings/keys" },
-	{ id: "openai", label: "OpenAI", portal: "https://platform.openai.com/api-keys" },
-	{ id: "openrouter", label: "OpenRouter", portal: "https://openrouter.ai/keys" },
-	{ id: "gemini", label: "Google Gemini", portal: "https://aistudio.google.com/apikey" },
-	{ id: "deepseek", label: "DeepSeek", portal: "https://platform.deepseek.com/api_keys" },
-	{ id: "xai", label: "xAI (Grok)", portal: "https://console.x.ai/" },
-	{ id: "mistral", label: "Mistral", portal: "https://console.mistral.ai/api-keys/" },
-	{ id: "groq", label: "Groq", portal: "https://console.groq.com/keys" },
-]
-
-const LOCAL_PROVIDERS = [
-	{ id: "ollama", label: "Ollama", defaultUrl: "http://127.0.0.1:11434" },
-	{ id: "lmstudio", label: "LM Studio", defaultUrl: "http://127.0.0.1:1234/v1" },
-	{ id: "vllm", label: "vLLM", defaultUrl: "http://127.0.0.1:8000/v1" },
-	{ id: "sglang", label: "SGLang", defaultUrl: "http://127.0.0.1:30000/v1" },
-]
-
-export const POSTURE_OPTIONS = [
-	{ id: "ask", label: "Ask", desc: "Confirm every file edit and shell command." },
-	{ id: "accept_edits", label: "Accept Edits", desc: "Auto-apply workspace edits; ask before shell commands." },
-	{ id: "plan", label: "Plan", desc: "Read-only exploration and planning before mutating." },
-	{ id: "auto_review", label: "Auto-Review", desc: "Run edits with automated Spider & verification checks." },
-	{ id: "full_access", label: "Full Access", desc: "Autonomous execution inside workspace boundaries." },
-]
+const ROUTE_CARDS = [
+	{ id: "apikey", label: "API Key", hint: "BYOK · 8 providers", icon: KeyRound },
+	{ id: "codex", label: "Codex OAuth", hint: "ChatGPT account", icon: ShieldCheck },
+	{ id: "local", label: "Local AI", hint: "Zero-key · Private", icon: Cpu },
+	{ id: "meowacc", label: "MEOW/ACC", hint: "Team & FinOps", icon: Cloud },
+] as const
 
 interface OnboardingStepIntelligenceProps {
+	status: OnboardingStatusPayload
 	route: IntelligenceRoute
 	setRoute: (route: IntelligenceRoute) => void
 	apiProvider: string
@@ -105,13 +46,15 @@ interface OnboardingStepIntelligenceProps {
 	codexConnected: boolean
 	handleCodexSignIn: () => Promise<void>
 	localProvider: string
-	setLocalProvider: (provider: string) => void
+	handleSelectLocalProvider: (provider: string) => void
 	localBaseUrl: string
 	setLocalBaseUrl: (url: string) => void
+	localUrlError: string | null
 	localModel: string
 	setLocalModel: (model: string) => void
 	discoveredLocalModels: string[]
 	probingLocal: boolean
+	hasProbedLocal: boolean
 	handleProbeLocalModels: () => Promise<void>
 	meowConnected: boolean
 	meowStatus: MeowAccStatusView | null
@@ -129,9 +72,15 @@ interface OnboardingStepIntelligenceProps {
 	setMeowTier: (tier: string) => void
 	meowEndpoint: string
 	setMeowEndpoint: (endpoint: string) => void
+	meowEndpointError: string | null
 	deviceFlow: DeviceFlowView | null
+	deviceSecondsLeft: number | null
+	copiedCode: boolean
 	handleStartDeviceFlow: (provider?: string) => Promise<void>
 	handleCancelDeviceFlow: () => Promise<void>
+	handleCopyDeviceCode: () => Promise<void>
+	handleCopyText: (text: string, label: string) => Promise<void>
+	handleOpenExternalUrl: (url: string) => Promise<void>
 	handleSyncEntitlement: () => Promise<void>
 	handleSwitchWorkspace: (orgId: string) => Promise<void>
 	handleSignOutMeowAcc: () => Promise<void>
@@ -143,418 +92,396 @@ interface OnboardingStepIntelligenceProps {
 	acceptTelemetry: boolean
 	setAcceptTelemetry: (value: boolean) => void
 	busy: boolean
-	setStep: (step: OnboardingStep) => void
 }
 
 export function OnboardingStepIntelligence(props: OnboardingStepIntelligenceProps) {
 	const {
-		route, setRoute, apiProvider, setApiProvider, apiKey, setApiKey, apiModel, setApiModel,
-		codexConnected, handleCodexSignIn, localProvider, setLocalProvider, localBaseUrl, setLocalBaseUrl,
-		localModel, setLocalModel, discoveredLocalModels, probingLocal, handleProbeLocalModels,
-		meowConnected, meowStatus, meowMode, setMeowMode, meowEmail, setMeowEmail, meowPassword, setMeowPassword,
-		meowDisplayName, setMeowDisplayName, meowWorkspaceName, setMeowWorkspaceName, meowTier, setMeowTier,
-		meowEndpoint, setMeowEndpoint, deviceFlow, handleStartDeviceFlow, handleCancelDeviceFlow,
-		handleSyncEntitlement, handleSwitchWorkspace, handleSignOutMeowAcc, handleMeowAccSignIn,
-		acceptTerms, setAcceptTerms, acceptPrivacy, setAcceptPrivacy, acceptTelemetry, setAcceptTelemetry,
-		busy, setStep,
+		status,
+		route,
+		setRoute,
+		apiProvider,
+		setApiProvider,
+		apiKey,
+		setApiKey,
+		apiModel,
+		setApiModel,
+		codexConnected,
+		handleCodexSignIn,
+		localProvider,
+		handleSelectLocalProvider,
+		localBaseUrl,
+		setLocalBaseUrl,
+		localUrlError,
+		localModel,
+		setLocalModel,
+		discoveredLocalModels,
+		probingLocal,
+		hasProbedLocal,
+		handleProbeLocalModels,
+		meowConnected,
+		handleCopyText,
+		handleOpenExternalUrl,
+		busy,
 	} = props
 
+	const [showApiKey, setShowApiKey] = useState(false)
+	const [showAllLocalModels, setShowAllLocalModels] = useState(false)
+
+	const activeApiOption = getApiProviderOption(apiProvider)
+	const activeLocalOption = getLocalProviderOption(localProvider)
+	const hasSavedKeyForSelected =
+		Boolean(status.providerReadiness?.hasApiKey) && status.providerReadiness?.provider === apiProvider
+
+	const inputClass =
+		"w-full rounded-md border border-input-border bg-input-background px-2.5 py-1.5 text-xs text-input-foreground placeholder:text-input-placeholder focus:outline-none focus-visible:ring-1 focus-visible:ring-border"
+
+	const visibleLocalModels = showAllLocalModels ? discoveredLocalModels : discoveredLocalModels.slice(0, 8)
+
 	return (
-					<div className="flex flex-col gap-3 rounded border border-border/30 p-3" data-testid="onboarding-panel-2">
-						<div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
-							{(
-								[
-									{ id: "apikey", label: "API Key", icon: KeyRound },
-									{ id: "codex", label: "Codex OAuth", icon: ShieldCheck },
-									{ id: "local", label: "Local AI", icon: Cpu },
-									{ id: "meowacc", label: "MEOW/ACC", icon: Cloud },
-								] as const
-							).map((r) => {
-								const Icon = r.icon
-								return (
-									<button
-										className={`flex items-center justify-center gap-1.5 rounded border px-2 py-2 cursor-pointer ${
-											route === r.id
-												? "border-primary bg-primary/10 text-foreground font-medium"
-												: "border-border/30 bg-transparent text-muted-foreground hover:text-foreground"
-										}`}
-										data-testid={`onboarding-route-${r.id}`}
-										key={r.id}
-										onClick={() => setRoute(r.id)}
-										type="button">
-										<Icon className="size-3.5" />
-										{r.label}
-									</button>
-								)
-							})}
+		<section
+			aria-label="Intelligence route"
+			className="flex flex-col gap-3.5"
+			data-testid="onboarding-panel-2"
+			id="onboarding-panel-2"
+			role="tabpanel">
+			<div className="flex flex-col gap-1">
+				<h2 className="m-0 text-sm font-semibold text-foreground">Choose how MEOWACC thinks</h2>
+				<p className="m-0 text-xs text-description leading-relaxed">
+					Connect your own API key, ChatGPT Codex OAuth, a zero-key local runtime, or a MEOW/ACC workspace.
+				</p>
+			</div>
+
+			<div aria-label="Intelligence provider route" className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="radiogroup">
+				{ROUTE_CARDS.map((card) => {
+					const Icon = card.icon
+					const active = route === card.id
+					const connected =
+						(card.id === "codex" && codexConnected) ||
+						(card.id === "meowacc" && meowConnected) ||
+						(card.id === "apikey" && Boolean(apiKey.trim() || hasSavedKeyForSelected))
+					return (
+						<button
+							aria-checked={active}
+							className={`relative flex flex-col items-start gap-1 rounded-md border p-2.5 text-left transition-colors duration-150 cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border ${
+								active
+									? "border-lumi bg-lumi/12 text-foreground"
+									: "border-border-panel bg-input-background/25 text-description hover:text-foreground hover:bg-list-hover"
+							}`}
+							data-testid={`onboarding-route-${card.id}`}
+							key={card.id}
+							onClick={() => setRoute(card.id)}
+							role="radio"
+							type="button">
+							<div className="flex w-full items-center justify-between gap-1">
+								<Icon aria-hidden className={`size-3.5 shrink-0 ${active ? "text-lumi" : ""}`} />
+								{connected && (
+									<span
+										aria-label="Connected"
+										className="size-1.5 rounded-full bg-success shrink-0"
+										title="Ready"
+									/>
+								)}
+							</div>
+							<span className="text-xs font-medium text-foreground truncate w-full">{card.label}</span>
+							<span className="text-[10px] text-description truncate w-full">{card.hint}</span>
+						</button>
+					)
+				})}
+			</div>
+
+			<div className="rounded-md border border-border-panel bg-input-background/20 p-3">
+				{route === "apikey" && (
+					<div className="flex flex-col gap-3 text-xs" data-testid="route-panel-apikey">
+						<div className="flex flex-col gap-1">
+							<div className="flex items-center justify-between gap-2">
+								<label className="text-[11px] font-medium text-foreground" htmlFor="onboarding-apikey-provider">
+									Provider
+								</label>
+								<button
+									className="inline-flex items-center gap-1 text-[11px] text-link hover:underline bg-transparent border-0 p-0 cursor-pointer"
+									data-testid="onboarding-apikey-portal-btn"
+									onClick={() => void handleOpenExternalUrl(activeApiOption.portal)}
+									type="button">
+									Get key on {activeApiOption.portalLabel}
+									<ExternalLink aria-hidden className="size-3" />
+								</button>
+							</div>
+							<select
+								className={inputClass}
+								data-testid="onboarding-apikey-provider"
+								id="onboarding-apikey-provider"
+								onChange={(e) => setApiProvider(e.target.value)}
+								value={apiProvider}>
+								{API_KEY_PROVIDERS.map((p) => (
+									<option key={p.id} value={p.id}>
+										{p.label}
+									</option>
+								))}
+							</select>
 						</div>
 
-						{route === "apikey" && (
-							<div className="flex flex-col gap-2 text-xs" data-testid="route-panel-apikey">
-								<label className="flex flex-col gap-1">
-									<span className="text-[11px] text-muted-foreground">Provider</span>
-									<select
-										className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-										data-testid="onboarding-apikey-provider"
-										onChange={(e) => setApiProvider(e.target.value)}
-										value={apiProvider}>
-										{API_KEY_PROVIDERS.map((p) => (
-											<option key={p.id} value={p.id}>
-												{p.label}
-											</option>
-										))}
-									</select>
+						<div className="flex flex-col gap-1">
+							<div className="flex items-center justify-between gap-2">
+								<label className="text-[11px] font-medium text-foreground" htmlFor="onboarding-apikey-input">
+									API Key
 								</label>
-								<label className="flex flex-col gap-1">
-									<span className="text-[11px] text-muted-foreground">API Key (stored encrypted + 0o600)</span>
-									<input
-										className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-										data-testid="onboarding-apikey-input"
-										onChange={(e) => setApiKey(e.target.value)}
-										placeholder="sk-..."
-										type="password"
-										value={apiKey}
-									/>
-								</label>
-								<div className="text-[10px] text-muted-foreground">
-									Credential portal:{" "}
-									<span className="underline">
-										{API_KEY_PROVIDERS.find((p) => p.id === apiProvider)?.portal ?? "https://openrouter.ai/keys"}
+								{hasSavedKeyForSelected && !apiKey.trim() ? (
+									<span
+										className="inline-flex items-center gap-1 text-[10px] font-medium text-success"
+										data-testid="onboarding-apikey-saved-badge">
+										<CheckCircle2 aria-hidden className="size-3" />
+										Saved key detected
 									</span>
-								</div>
-								<label className="flex flex-col gap-1">
-									<span className="text-[11px] text-muted-foreground">Default Model ID (optional)</span>
-									<input
-										className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-										data-testid="onboarding-apikey-model"
-										onChange={(e) => setApiModel(e.target.value)}
-										placeholder="e.g. claude-sonnet-4-5"
-										type="text"
-										value={apiModel}
-									/>
-								</label>
-							</div>
-						)}
-
-						{route === "codex" && (
-							<div className="flex flex-col gap-2 text-xs" data-testid="route-panel-codex">
-								<p className="m-0 text-[11px] text-muted-foreground">
-									Sign in with your ChatGPT Plus/Pro/Team account via the local Codex OAuth flow.
-								</p>
-								<div className="flex items-center gap-2">
-									<Button
-										data-testid="onboarding-codex-signin"
-										disabled={busy}
-										onClick={() => void handleCodexSignIn()}
-										size="sm"
-										variant="secondary">
-										{codexConnected ? "Codex OAuth Connected" : "Sign in with ChatGPT / Codex"}
-									</Button>
-								</div>
-							</div>
-						)}
-
-						{route === "local" && (
-							<div className="flex flex-col gap-2 text-xs" data-testid="route-panel-local">
-								<p className="m-0 text-[11px] text-muted-foreground">
-									Zero-key local inference. No external API key required.
-								</p>
-								<label className="flex flex-col gap-1">
-									<span className="text-[11px] text-muted-foreground">Local Runtime</span>
-									<select
-										className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-										data-testid="onboarding-local-provider"
-										onChange={(e) => {
-											const next = e.target.value
-											setLocalProvider(next)
-											const found = LOCAL_PROVIDERS.find((p) => p.id === next)
-											if (found) setLocalBaseUrl(found.defaultUrl)
-										}}
-										value={localProvider}>
-										{LOCAL_PROVIDERS.map((p) => (
-											<option key={p.id} value={p.id}>
-												{p.label}
-											</option>
-										))}
-									</select>
-								</label>
-								<label className="flex flex-col gap-1">
-									<span className="text-[11px] text-muted-foreground">Endpoint URL</span>
-									<input
-										className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-										data-testid="onboarding-local-url"
-										onChange={(e) => setLocalBaseUrl(e.target.value)}
-										type="text"
-										value={localBaseUrl}
-									/>
-								</label>
-								<label className="flex flex-col gap-1">
-									<span className="text-[11px] text-muted-foreground">Model Name (optional)</span>
-									<div className="flex items-center gap-1.5">
-										<input
-											className="flex-1 rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-											data-testid="onboarding-local-model"
-											onChange={(e) => setLocalModel(e.target.value)}
-											placeholder="e.g. qwen2.5-coder:32b"
-											type="text"
-											value={localModel}
-										/>
-										<Button
-											data-testid="onboarding-local-probe-btn"
-											disabled={probingLocal}
-											onClick={() => void handleProbeLocalModels()}
-											size="sm"
-											variant="secondary">
-											<RefreshCw className={`size-3 mr-1 ${probingLocal ? "animate-spin" : ""}`} />
-											{probingLocal ? "Probing…" : "Probe Models"}
-										</Button>
-									</div>
-								</label>
-								{discoveredLocalModels.length > 0 && (
-									<div className="flex flex-wrap gap-1 pt-0.5" data-testid="onboarding-local-discovered">
-										{discoveredLocalModels.slice(0, 8).map((m) => (
-											<button
-												className={`rounded px-2 py-0.5 text-[10px] border cursor-pointer ${
-													localModel === m
-														? "border-primary bg-primary/15 text-foreground"
-														: "border-border/30 bg-transparent text-muted-foreground hover:text-foreground"
-												}`}
-												data-testid={`onboarding-local-chip-${m}`}
-												key={m}
-												onClick={() => setLocalModel(m)}
-												type="button">
-												{m}
-											</button>
-										))}
-									</div>
+								) : (
+									<span className="text-[10px] text-description">Stored locally · encrypted (0o600)</span>
 								)}
 							</div>
-						)}
-
-						{route === "meowacc" && (
-							<div className="flex flex-col gap-2.5 text-xs" data-testid="route-panel-meowacc">
-								{meowConnected && (
-									<div
-										className="rounded border border-green-500/30 bg-green-500/10 p-2.5 flex flex-col gap-1.5"
-										data-testid="onboarding-meowacc-connected-card">
-										<div className="flex items-center justify-between gap-2">
-											<span className="font-medium text-green-400">
-												Signed in: {meowStatus?.displayName ?? meowStatus?.orgName ?? "MEOW/ACC"}
-											</span>
-											<div className="flex items-center gap-1">
-												<Button
-													data-testid="onboarding-meowacc-sync-btn"
-													disabled={busy}
-													onClick={() => void handleSyncEntitlement()}
-													size="sm"
-													variant="ghost">
-													<RefreshCw className="size-3 mr-1" />
-													Sync
-												</Button>
-												<Button
-													data-testid="onboarding-meowacc-signout-btn"
-													disabled={busy}
-													onClick={() => void handleSignOutMeowAcc()}
-													size="sm"
-													variant="ghost">
-													Sign Out
-												</Button>
-											</div>
-										</div>
-										{meowStatus?.seatStatus?.toLowerCase() === "suspended" && (
-											<div className="text-[11px] text-amber-400" data-testid="onboarding-seat-suspended">
-												Seat is currently suspended in MEOW/ACC. Switch to an active workspace or contact your owner.
-											</div>
-										)}
-										{meowStatus?.permissionsSummaryLine && (
-											<div className="text-[11px] text-muted-foreground" data-testid="onboarding-meowacc-perms">
-												{meowStatus.permissionsSummaryLine}
-											</div>
-										)}
-										{meowStatus?.workspaces && meowStatus.workspaces.length > 0 && (
-											<label className="flex items-center gap-2 text-[11px]">
-												<span className="text-muted-foreground">Workspace:</span>
-												<select
-													className="rounded border border-border/40 bg-background px-2 py-1 text-xs"
-													data-testid="onboarding-meowacc-workspace-select"
-													onChange={(e) => void handleSwitchWorkspace(e.target.value)}
-													value={meowStatus.orgId ?? ""}>
-													{meowStatus.workspaces.map((ws) => (
-														<option key={ws.orgId} value={ws.orgId}>
-															{ws.name} ({ws.tier.toUpperCase()})
-														</option>
-													))}
-												</select>
-											</label>
-										)}
-									</div>
-								)}
-
-								{deviceFlow?.userCode && (
-									<div
-										className="rounded border border-primary/40 bg-primary/10 p-2.5 flex flex-col gap-1.5"
-										data-testid="onboarding-device-card">
-										<div className="font-medium">Waiting for browser authorization…</div>
-										<div>
-											Verification Code:{" "}
-											<code className="font-mono font-bold text-sm" data-testid="onboarding-device-usercode">
-												{deviceFlow.userCode}
-											</code>
-										</div>
-										<div className="flex items-center gap-2">
-											<Button
-												data-testid="onboarding-device-cancel-btn"
-												onClick={() => void handleCancelDeviceFlow()}
-												size="sm"
-												variant="ghost">
-												Cancel
-											</Button>
-										</div>
-									</div>
-								)}
-
-								<div className="flex flex-wrap items-center gap-2">
-									<Button
-										data-testid="onboarding-meowacc-google-btn"
-										disabled={busy}
-										onClick={() => void handleStartDeviceFlow("google")}
-										size="sm"
-										variant="secondary">
-										Continue with Google
-									</Button>
-									<Button
-										data-testid="onboarding-meowacc-browser-btn"
-										disabled={busy}
-										onClick={() => void handleStartDeviceFlow(undefined)}
-										size="sm"
-										variant="ghost">
-										Authorize in Browser (Device Code)
-									</Button>
-								</div>
-
-								<div className="flex items-center gap-2 pt-1 border-t border-border/20">
+							<div className="relative flex items-center">
+								<input
+									aria-describedby="onboarding-apikey-hint"
+									autoComplete="off"
+									className={`${inputClass} pr-14 font-mono`}
+									data-testid="onboarding-apikey-input"
+									id="onboarding-apikey-input"
+									onChange={(e) => setApiKey(e.target.value)}
+									placeholder={
+										hasSavedKeyForSelected ? "Leave blank to keep existing key" : activeApiOption.keyPlaceholder
+									}
+									spellCheck={false}
+									type={showApiKey ? "text" : "password"}
+									value={apiKey}
+								/>
+								<div className="absolute right-1.5 flex items-center gap-0.5">
+									{apiKey && (
+										<button
+											aria-label="Clear API key"
+											className="rounded p-1 text-description hover:text-foreground cursor-pointer bg-transparent border-0"
+											onClick={() => setApiKey("")}
+											type="button">
+											<X aria-hidden className="size-3" />
+										</button>
+									)}
 									<button
-										className={`rounded px-2 py-1 text-[11px] border cursor-pointer ${
-											meowMode === "login" ? "border-primary bg-primary/10" : "border-border/30 bg-transparent"
-										}`}
-										data-testid="onboarding-meowacc-mode-login"
-										onClick={() => setMeowMode("login")}
+										aria-label={showApiKey ? "Hide API key" : "Show API key"}
+										className="rounded p-1 text-description hover:text-foreground cursor-pointer bg-transparent border-0"
+										data-testid="onboarding-apikey-toggle-visibility"
+										onClick={() => setShowApiKey((prev) => !prev)}
 										type="button">
-										Sign In
-									</button>
-									<button
-										className={`rounded px-2 py-1 text-[11px] border cursor-pointer ${
-											meowMode === "signup" ? "border-primary bg-primary/10" : "border-border/30 bg-transparent"
-										}`}
-										data-testid="onboarding-meowacc-mode-signup"
-										onClick={() => setMeowMode("signup")}
-										type="button">
-										Create Account
+										{showApiKey ? <EyeOff aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />}
 									</button>
 								</div>
-								<input
-									className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-									data-testid="onboarding-meowacc-email"
-									onChange={(e) => setMeowEmail(e.target.value)}
-									placeholder="Email"
-									type="email"
-									value={meowEmail}
-								/>
-								<input
-									className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-									data-testid="onboarding-meowacc-password"
-									onChange={(e) => setMeowPassword(e.target.value)}
-									placeholder="Password"
-									type="password"
-									value={meowPassword}
-								/>
-								{meowMode === "signup" && (
-									<div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-										<input
-											className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-											data-testid="onboarding-meowacc-displayname"
-											onChange={(e) => setMeowDisplayName(e.target.value)}
-											placeholder="Display Name"
-											type="text"
-											value={meowDisplayName}
-										/>
-										<input
-											className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-											data-testid="onboarding-meowacc-workspacename"
-											onChange={(e) => setMeowWorkspaceName(e.target.value)}
-											placeholder="Workspace Name"
-											type="text"
-											value={meowWorkspaceName}
-										/>
-										<select
-											className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-											data-testid="onboarding-meowacc-tier"
-											onChange={(e) => setMeowTier(e.target.value)}
-											value={meowTier}>
-											<option value="solo">Solo Maker</option>
-											<option value="studio">Small Studio</option>
-											<option value="enterprise">Enterprise</option>
-										</select>
-									</div>
-								)}
-								<input
-									className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-									data-testid="onboarding-meowacc-endpoint"
-									onChange={(e) => setMeowEndpoint(e.target.value)}
-									placeholder="Custom endpoint URL (optional)"
-									type="text"
-									value={meowEndpoint}
-								/>
-								<div className="flex flex-col gap-1 text-[11px] rounded bg-accent/10 p-2">
-									<label className="flex items-center gap-2 cursor-pointer">
-										<input
-											checked={acceptTerms}
-											data-testid="onboarding-meowacc-terms"
-											onChange={(e) => setAcceptTerms(e.target.checked)}
-											type="checkbox"
-										/>
-										<span>Accept MEOW/ACC Terms of Service</span>
-									</label>
-									<label className="flex items-center gap-2 cursor-pointer">
-										<input
-											checked={acceptPrivacy}
-											data-testid="onboarding-meowacc-privacy"
-											onChange={(e) => setAcceptPrivacy(e.target.checked)}
-											type="checkbox"
-										/>
-										<span>Accept Privacy Policy</span>
-									</label>
-									<label className="flex items-center gap-2 cursor-pointer">
-										<input
-											checked={acceptTelemetry}
-											data-testid="onboarding-meowacc-telemetry"
-											onChange={(e) => setAcceptTelemetry(e.target.checked)}
-											type="checkbox"
-										/>
-										<span>Accept Structural Telemetry & Harness Trends Sync</span>
-									</label>
-								</div>
-								<div className="flex items-center gap-2 pt-1">
-									<Button
-										data-testid="onboarding-meowacc-signin-btn"
-										disabled={busy || !meowEmail.trim()}
-										onClick={() => void handleMeowAccSignIn()}
-										size="sm"
-										variant="secondary">
-										{meowMode === "signup" ? "Create & Sync MEOW/ACC" : "Sync MEOW/ACC Account"}
-									</Button>
-								</div>
 							</div>
-						)}
+							<span className="text-[10px] text-description" id="onboarding-apikey-hint">
+								Your key never leaves your machine except for direct requests to {activeApiOption.label}.
+							</span>
+						</div>
 
-						<div className="flex justify-between pt-2">
-							<Button onClick={() => setStep(1)} size="sm" variant="ghost">
-								Back
-							</Button>
-							<Button data-testid="onboarding-next-2" onClick={() => setStep(3)} size="sm">
-								Continue to Posture & Telemetry
+						<div className="flex flex-col gap-1.5">
+							<label className="text-[11px] font-medium text-foreground" htmlFor="onboarding-apikey-model">
+								Default Model ID <span className="font-normal text-description">(optional)</span>
+							</label>
+							<input
+								className={inputClass}
+								data-testid="onboarding-apikey-model"
+								id="onboarding-apikey-model"
+								onChange={(e) => setApiModel(e.target.value)}
+								placeholder={`e.g. ${activeApiOption.recommendedModels[0]}`}
+								type="text"
+								value={apiModel}
+							/>
+							<div className="flex flex-wrap gap-1" data-testid="onboarding-apikey-model-chips">
+								{activeApiOption.recommendedModels.map((modelId) => {
+									const selected = apiModel.trim() === modelId
+									return (
+										<button
+											className={`rounded-md border px-2 py-0.5 text-[10px] font-mono transition-colors cursor-pointer ${
+												selected
+													? "border-lumi bg-lumi/15 text-foreground font-medium"
+													: "border-border-panel bg-background/60 text-description hover:text-foreground hover:border-lumi/40"
+											}`}
+											data-testid={`onboarding-apikey-chip-${modelId}`}
+											key={modelId}
+											onClick={() => setApiModel(modelId)}
+											type="button">
+											{modelId}
+										</button>
+									)
+								})}
+							</div>
+						</div>
+					</div>
+				)}
+
+				{route === "codex" && (
+					<div className="flex flex-col gap-3 text-xs" data-testid="route-panel-codex">
+						<div className="flex items-start justify-between gap-2">
+							<div className="flex flex-col gap-1">
+								<span className="font-medium text-foreground">ChatGPT Plus / Pro / Team OAuth</span>
+								<p className="m-0 text-[11px] text-description leading-relaxed">
+									Use your existing ChatGPT subscription through the local Codex OAuth browser handshake — no separate
+									API billing key required.
+								</p>
+							</div>
+							{codexConnected && (
+								<span className="inline-flex items-center gap-1 rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success shrink-0">
+									<CheckCircle2 aria-hidden className="size-3" />
+									Connected
+								</span>
+							)}
+						</div>
+						<div className="flex items-center gap-2">
+							<Button
+								data-testid="onboarding-codex-signin"
+								disabled={busy}
+								onClick={() => void handleCodexSignIn()}
+								size="sm"
+								variant={codexConnected ? "outline" : "secondary"}>
+								<ShieldCheck aria-hidden className="size-3.5" />
+								{codexConnected ? "Codex OAuth Connected (Reconnect)" : "Sign in with ChatGPT / Codex"}
 							</Button>
 						</div>
 					</div>
+				)}
+
+				{route === "local" && (
+					<div className="flex flex-col gap-3 text-xs" data-testid="route-panel-local">
+						<p className="m-0 text-[11px] text-description leading-relaxed">
+							Zero-key local inference. Code stays on your machine with no external API key required.
+						</p>
+						<div className="flex flex-col gap-1">
+							<label className="text-[11px] font-medium text-foreground" htmlFor="onboarding-local-provider">
+								Local Runtime
+							</label>
+							<select
+								className={inputClass}
+								data-testid="onboarding-local-provider"
+								id="onboarding-local-provider"
+								onChange={(e) => {
+									setShowAllLocalModels(false)
+									handleSelectLocalProvider(e.target.value)
+								}}
+								value={localProvider}>
+								{LOCAL_PROVIDERS.map((p) => (
+									<option key={p.id} value={p.id}>
+										{p.label}
+									</option>
+								))}
+							</select>
+						</div>
+
+						<div className="flex flex-col gap-1">
+							<div className="flex items-center justify-between gap-2">
+								<label className="text-[11px] font-medium text-foreground" htmlFor="onboarding-local-url">
+									Endpoint URL
+								</label>
+								{localBaseUrl.trim() !== activeLocalOption.defaultUrl && (
+									<button
+										className="text-[10px] text-link hover:underline bg-transparent border-0 p-0 cursor-pointer"
+										onClick={() => setLocalBaseUrl(activeLocalOption.defaultUrl)}
+										type="button">
+										Reset default
+									</button>
+								)}
+							</div>
+							<input
+								aria-invalid={Boolean(localUrlError)}
+								className={`${inputClass} font-mono ${localUrlError ? "border-error" : ""}`}
+								data-testid="onboarding-local-url"
+								id="onboarding-local-url"
+								onChange={(e) => setLocalBaseUrl(e.target.value)}
+								placeholder={activeLocalOption.defaultUrl}
+								type="url"
+								value={localBaseUrl}
+							/>
+							{localUrlError && (
+								<span className="text-[11px] text-error" data-testid="onboarding-local-url-error" role="alert">
+									{localUrlError}
+								</span>
+							)}
+						</div>
+
+						<div className="flex flex-col gap-1.5">
+							<label className="text-[11px] font-medium text-foreground" htmlFor="onboarding-local-model">
+								Model Name <span className="font-normal text-description">(optional)</span>
+							</label>
+							<div className="flex items-center gap-1.5">
+								<input
+									className={`${inputClass} flex-1 font-mono`}
+									data-testid="onboarding-local-model"
+									id="onboarding-local-model"
+									onChange={(e) => setLocalModel(e.target.value)}
+									placeholder={`e.g. ${activeLocalOption.modelHint}`}
+									type="text"
+									value={localModel}
+								/>
+								<Button
+									className="shrink-0"
+									data-testid="onboarding-local-probe-btn"
+									disabled={probingLocal || Boolean(localUrlError)}
+									onClick={() => void handleProbeLocalModels()}
+									size="sm"
+									variant="secondary">
+									<RefreshCw aria-hidden className={`size-3 ${probingLocal ? "animate-spin" : ""}`} />
+									{probingLocal ? "Probing…" : "Probe Models"}
+								</Button>
+							</div>
+						</div>
+
+						{discoveredLocalModels.length > 0 && (
+							<div className="flex flex-col gap-1.5" data-testid="onboarding-local-discovered">
+								<div className="flex flex-wrap gap-1">
+									{visibleLocalModels.map((m) => (
+										<button
+											className={`rounded-md px-2 py-0.5 text-[10px] font-mono border transition-colors cursor-pointer ${
+												localModel === m
+													? "border-lumi bg-lumi/15 text-foreground font-medium"
+													: "border-border-panel bg-background/60 text-description hover:text-foreground"
+											}`}
+											data-testid={`onboarding-local-chip-${m}`}
+											key={m}
+											onClick={() => setLocalModel(m)}
+											type="button">
+											{m}
+										</button>
+									))}
+								</div>
+								{discoveredLocalModels.length > 8 && (
+									<button
+										className="self-start text-[11px] text-link hover:underline bg-transparent border-0 p-0 cursor-pointer"
+										onClick={() => setShowAllLocalModels((prev) => !prev)}
+										type="button">
+										{showAllLocalModels
+											? "Show fewer models"
+											: `Show all ${discoveredLocalModels.length} discovered models`}
+									</button>
+								)}
+							</div>
+						)}
+
+						{hasProbedLocal && discoveredLocalModels.length === 0 && !probingLocal && (
+							<div
+								className="rounded-md border border-border-panel bg-background/70 p-2.5 flex flex-col gap-1.5 text-[11px]"
+								data-testid="onboarding-local-empty-hint">
+								<span className="text-description">
+									No models detected on {activeLocalOption.label}. Start your local server and pull a coding model:
+								</span>
+								<div className="flex items-center justify-between gap-2 rounded bg-code-block-background px-2 py-1 border border-border-panel/60">
+									<code className="font-mono text-[10px] text-foreground truncate">{activeLocalOption.startHint}</code>
+									<button
+										aria-label="Copy startup command"
+										className="shrink-0 rounded p-1 text-description hover:text-foreground cursor-pointer bg-transparent border-0"
+										onClick={() => void handleCopyText(activeLocalOption.startHint, "Command")}
+										type="button">
+										<Copy aria-hidden className="size-3" />
+									</button>
+								</div>
+							</div>
+						)}
+					</div>
+				)}
+
+				{route === "meowacc" && <OnboardingRouteMeowAcc {...props} />}
+			</div>
+		</section>
 	)
 }

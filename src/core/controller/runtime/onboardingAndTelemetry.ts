@@ -1,12 +1,11 @@
 /** [LAYER: CORE] */
-import { getDomainLogger } from "@domain/interfaces/index"
 import { cancelMeowAccDeviceLinkFlow, startMeowAccDeviceLinkFlow } from "@core/controller/account/index"
-import { normalizeProviderId, normalizeWebviewProviderId, resolveExecutionPosture, SECRET_KEY_TO_RUNTIME_PROVIDER } from "@core/controller/providerMapping"
-import { listTaskHistoryFromStorage } from "@core/controller/taskHistory"
+import { normalizeProviderId, normalizeWebviewProviderId } from "@core/controller/providerMapping"
 import type { IController } from "@core/controller/types"
-import type { RpcContext } from "@domain/rpc-types"
 import { normalizeMeowAccSummary } from "@core/runtime/meowaccSession"
-import { type MeowAccSummaryPayload, ZERO_KEY_LOCAL_PROVIDERS } from "@domain/runtime-types"
+import { getDomainLogger } from "@domain/interfaces/index"
+import type { RpcContext } from "@domain/rpc-types"
+import type { MeowAccSummaryPayload } from "@domain/runtime-types"
 import type { BooleanRequest, EmptyRequest, StringRequest } from "@shared/proto/dietcode/common"
 import {
 	type MeowAccDeviceStartRequest,
@@ -15,50 +14,17 @@ import {
 	RuntimeEventMessage,
 	RuntimeJsonResponse,
 } from "@shared/proto/dietcode/runtime"
-
-const RUNTIME_PROVIDER_TO_SECRET_KEY: Record<string, string> = {
-	anthropic: "apiKey",
-	openai: "openAiNativeApiKey",
-	openrouter: "openRouterApiKey",
-	gemini: "geminiApiKey",
-	deepseek: "deepSeekApiKey",
-	xai: "xaiApiKey",
-	mistral: "mistralApiKey",
-	groq: "groqApiKey",
-	ollama: "ollamaApiKey",
-	dietcode: "dietcodeApiKey",
-}
-
-function hasStoredKeyForProvider(controller: IController, runtimeProvider: string | undefined): boolean {
-	if (!runtimeProvider) {
-		for (const key of Object.keys(SECRET_KEY_TO_RUNTIME_PROVIDER)) {
-			if (controller.storage.secrets.get(key)) return true
-		}
-		return false
-	}
-	for (const [secretKey, prov] of Object.entries(SECRET_KEY_TO_RUNTIME_PROVIDER)) {
-		if (prov === runtimeProvider && controller.storage.secrets.get(secretKey)) {
-			return true
-		}
-	}
-	return false
-}
-
-function isZeroKeyLocalProvider(provider: string | undefined): boolean {
-	if (!provider) return false
-	return (ZERO_KEY_LOCAL_PROVIDERS as readonly string[]).includes(provider.toLowerCase())
-}
-
-function getRetiredProviderNotice(provider: string | undefined): string | null {
-	const p = (provider ?? "").trim().toLowerCase()
-	if (p === "bard" || p === "palm") {
-		return `Provider '${p}' is retired. Switch to 'gemini' with a Google Gemini API key.`
-	}
-	if (p === "codex-cli") {
-		return "Provider 'codex-cli' is retired. Use 'openai-codex' (ChatGPT OAuth) or 'openai' instead."
-	}
-	return null
-}
+import {
+	aggregateSessionMetrics,
+	buildEmptyRuntimeHealth,
+	getRetiredProviderNotice,
+	hasStoredKeyForProvider,
+	isZeroKeyLocalProvider,
+	RUNTIME_PROVIDER_TO_SECRET_KEY,
+	readActiveProviderSelection,
+	resolveEnforcedPosture,
+	validateOnboardingBaseUrl,
+} from "./onboardingHelpers"
 
 export async function getOnboardingStatus(
 	controller: IController,
@@ -69,24 +35,8 @@ export async function getOnboardingStatus(
 		await controller.ensureRuntime().catch(() => null)
 	}
 	const globalAll = controller.storage.globalState.getAll()
-	const apiConfig = (globalAll.apiConfiguration as Record<string, unknown> | undefined) ?? {}
-	const mode = globalAll.mode === "plan" ? "plan" : "act"
-	const rawProvider =
-		(mode === "plan" ? apiConfig.planModeApiProvider : apiConfig.actModeApiProvider) ?? apiConfig.actModeApiProvider
-	const runtimeProvider = normalizeProviderId(rawProvider)
-	const activeModel =
-		(mode === "plan" ? apiConfig.planModeApiModelId : apiConfig.actModeApiModelId) ?? apiConfig.actModeApiModelId
-
-	const health = controller.runtime?.getHealth() ?? {
-		running: false,
-		binaryPath: "",
-		workspacePath: "",
-		uptimeMs: 0,
-		crashCount: 0,
-		restartEpoch: 0,
-		stderrTail: [],
-		capabilities: [],
-	}
+	const { rawProviderStr, runtimeProvider, activeModel, baseUrl } = readActiveProviderSelection(globalAll)
+	const health = controller.runtime?.getHealth() ?? buildEmptyRuntimeHealth()
 
 	let meowacc: MeowAccSummaryPayload | undefined
 	let availableProviders: unknown[] = []
@@ -111,8 +61,6 @@ export async function getOnboardingStatus(
 	const meowAuthenticated = Boolean(normalizedMeow.authenticated || globalAll.meowaccAuthenticated)
 	const telemetryOptIn = Boolean(meowacc?.telemetryOptIn ?? globalAll.telemetryOptIn ?? false)
 	const legalAccepted = Boolean(meowacc?.legalAccepted ?? globalAll.legalAccepted ?? false)
-
-	const rawProviderStr = typeof rawProvider === "string" ? rawProvider : ""
 	const retiredProviderNotice = getRetiredProviderNotice(rawProviderStr || runtimeProvider)
 
 	return RuntimeJsonResponse.create({
@@ -132,7 +80,8 @@ export async function getOnboardingStatus(
 			},
 			providerReadiness: {
 				provider: runtimeProvider ?? rawProviderStr,
-				model: typeof activeModel === "string" ? activeModel : "",
+				model: activeModel,
+				baseUrl,
 				hasApiKey,
 				localZeroKey,
 				codexAuthenticated,
@@ -156,6 +105,15 @@ export async function completeOnboarding(
 	}
 
 	if (!request.skipped && request.provider) {
+		const retiredNotice = getRetiredProviderNotice(request.provider)
+		if (retiredNotice) {
+			return RuntimeJsonResponse.create({ ok: false, json: "{}", error: retiredNotice })
+		}
+		const validatedUrl = validateOnboardingBaseUrl(request.baseUrl ?? "")
+		if (!validatedUrl.ok) {
+			return RuntimeJsonResponse.create({ ok: false, json: "{}", error: validatedUrl.error })
+		}
+
 		const runtimeProvider = normalizeProviderId(request.provider) ?? request.provider.trim().toLowerCase()
 		const webviewProvider = normalizeWebviewProviderId(request.provider) ?? runtimeProvider
 		const configPatch: Record<string, unknown> = {
@@ -166,13 +124,13 @@ export async function completeOnboarding(
 			configPatch.actModeApiModelId = request.model.trim()
 			configPatch.planModeApiModelId = request.model.trim()
 		}
-		if (request.baseUrl?.trim()) {
+		if (validatedUrl.value) {
 			if (runtimeProvider === "ollama") {
-				configPatch.ollamaBaseUrl = request.baseUrl.trim()
+				configPatch.ollamaBaseUrl = validatedUrl.value
 			} else if (runtimeProvider === "lmstudio") {
-				configPatch.lmStudioBaseUrl = request.baseUrl.trim()
+				configPatch.lmStudioBaseUrl = validatedUrl.value
 			} else {
-				configPatch.openAiBaseUrl = request.baseUrl.trim()
+				configPatch.openAiBaseUrl = validatedUrl.value
 			}
 		}
 		const secretKey = RUNTIME_PROVIDER_TO_SECRET_KEY[runtimeProvider]
@@ -188,9 +146,14 @@ export async function completeOnboarding(
 		}
 	}
 
+	let effectivePosture = controller.getActivePosture()
+	let postureAdjusted = false
 	if (!request.skipped && request.posture) {
-		const posture = resolveExecutionPosture("act", false, false, request.posture)
-		await controller.setActivePosture(posture)
+		const meowSession = controller.meowaccSession.getStatus()
+		const perms = meowSession.authenticated ? meowSession.effectivePermissions : undefined
+		const resolved = resolveEnforcedPosture(request.posture, perms)
+		effectivePosture = await controller.setActivePosture(resolved.posture)
+		postureAdjusted = resolved.adjusted
 	}
 
 	const legalAccepted = Boolean(request.acceptTerms && request.acceptPrivacy)
@@ -208,6 +171,8 @@ export async function completeOnboarding(
 				skipped: Boolean(request.skipped),
 				telemetryOptIn: Boolean(request.acceptTelemetry),
 				legalAccepted,
+				posture: effectivePosture,
+				postureAdjusted,
 			}),
 			seq: 0,
 		}),
@@ -220,6 +185,8 @@ export async function completeOnboarding(
 			welcomeViewCompleted: true,
 			telemetryOptIn: Boolean(request.acceptTelemetry),
 			legalAccepted,
+			posture: effectivePosture,
+			postureAdjusted,
 		}),
 	})
 }
@@ -231,6 +198,12 @@ export async function signInMeowAcc(
 ): Promise<RuntimeJsonResponse> {
 	if (request.password) {
 		getDomainLogger().registerSecret(request.password)
+	}
+	if (request.endpoint?.trim()) {
+		const validatedEndpoint = validateOnboardingBaseUrl(request.endpoint)
+		if (!validatedEndpoint.ok) {
+			return RuntimeJsonResponse.create({ ok: false, json: "{}", error: validatedEndpoint.error })
+		}
 	}
 	const rt = await controller.ensureRuntime()
 	if (!rt) {
@@ -279,27 +252,7 @@ export async function getExecutionTelemetry(
 ): Promise<RuntimeJsonResponse> {
 	const globalAll = controller.storage.globalState.getAll()
 	const snapshot = controller.getExecutionTelemetrySnapshot()
-
-	const taskHistory = listTaskHistoryFromStorage(controller.storage)
-	let tokensIn = 0
-	let tokensOut = 0
-	let cacheReads = 0
-	let cacheWrites = 0
-	let totalCostUsd = 0
-	for (const item of taskHistory) {
-		tokensIn += item.tokensIn ?? 0
-		tokensOut += item.tokensOut ?? 0
-		cacheReads += item.cacheReads ?? 0
-		cacheWrites += item.cacheWrites ?? 0
-		totalCostUsd += item.totalCost ?? 0
-	}
-	const apiConfig = (globalAll.apiConfiguration as Record<string, unknown> | undefined) ?? {}
-	const mode = globalAll.mode === "plan" ? "plan" : "act"
-	const activeProvider = normalizeProviderId(
-		(mode === "plan" ? apiConfig.planModeApiProvider : apiConfig.actModeApiProvider) ?? apiConfig.actModeApiProvider,
-	)
-	const activeModel =
-		(mode === "plan" ? apiConfig.planModeApiModelId : apiConfig.actModeApiModelId) ?? apiConfig.actModeApiModelId
+	const sessionMetrics = aggregateSessionMetrics(controller, globalAll)
 
 	let meowacc: MeowAccSummaryPayload | null = null
 	let creditWatch: unknown = null
@@ -331,16 +284,7 @@ export async function getExecutionTelemetry(
 			snapshot,
 			telemetryOptIn,
 			legalAccepted,
-			sessionMetrics: {
-				turns: taskHistory.length,
-				tokensIn,
-				tokensOut,
-				cacheReads,
-				cacheWrites,
-				totalCostUsd,
-				provider: activeProvider ?? "",
-				model: typeof activeModel === "string" ? activeModel : "",
-			},
+			sessionMetrics,
 			meowacc: meowacc ? normalizeMeowAccSummary(meowacc) : controller.meowaccSession.getStatus(),
 			chatStorage: controller.storage.chatHistory.getStats(),
 			creditWatch,
@@ -370,6 +314,12 @@ export async function startMeowAccDeviceFlow(
 	controller: IController,
 	request: MeowAccDeviceStartRequest,
 ): Promise<RuntimeJsonResponse> {
+	if (request.endpoint?.trim()) {
+		const validatedEndpoint = validateOnboardingBaseUrl(request.endpoint)
+		if (!validatedEndpoint.ok) {
+			return RuntimeJsonResponse.create({ ok: false, json: "{}", error: validatedEndpoint.error })
+		}
+	}
 	try {
 		const res = await startMeowAccDeviceLinkFlow(controller, {
 			endpoint: request.endpoint,

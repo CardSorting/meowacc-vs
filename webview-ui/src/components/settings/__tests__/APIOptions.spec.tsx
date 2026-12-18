@@ -11,7 +11,6 @@ describe("API provider configuration", () => {
 
 	it.each([
 		["claude-code", "claude-subscription-directsdk-experimental"],
-		["clinepass", "cline-pass"],
 		["nous-research", "nousResearch"],
 		["opencode-zen", "opencode"],
 	])("recognizes the supported legacy alias %s", (saved, expected) => {
@@ -25,8 +24,11 @@ describe("API provider configuration", () => {
 		expect(normalizeApiConfiguration(config, "act").selectedProvider).toBe("openai-codex")
 	})
 
-	it("rejects unavailable providers during configuration validation", () => {
-		const config = { actModeApiProvider: "openai", openRouterApiKey: "other-provider-key" } as ApiConfiguration
-		expect(validateApiConfiguration("act", config)).toContain('API provider "openai" is not supported')
-	})
+	it.each(["openai", "cline-pass", "clinepass"])(
+		"rejects unavailable or removed provider %s during configuration validation",
+		(provider) => {
+			const config = { actModeApiProvider: provider, openRouterApiKey: "other-provider-key" } as ApiConfiguration
+			expect(validateApiConfiguration("act", config)).toContain(`API provider "${provider}" is not supported`)
+		},
+	)
 })

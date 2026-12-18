@@ -1,12 +1,14 @@
 /** [LAYER: UI] */
-import { EmptyRequest } from "@shared/proto/dietcode/common"
+import { EmptyRequest, StringRequest } from "@shared/proto/dietcode/common"
 import { MeowAccDeviceStartRequest, MeowAccSignInRequest } from "@shared/proto/dietcode/runtime"
 import { VSCodeButton, VSCodeLink } from "@vscode/webview-ui-toolkit/react"
+import { Check, Copy, ExternalLink, Eye, EyeOff } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { safeParseRuntimeJson } from "@/components/sovereign/types"
 import { useMountedRef } from "@/components/sovereign/useMountedRef"
 import { useExtensionState } from "@/context/ExtensionStateContext"
-import { RuntimeServiceClient } from "@/services/grpc-client"
+import { RuntimeServiceClient, UiServiceClient } from "@/services/grpc-client"
+import { copyToClipboard } from "@/utils/clipboard"
 import DietCodeLogoVariable from "../../assets/DietCodeLogoVariable"
 
 interface DeviceFlowInfo {
@@ -31,6 +33,8 @@ export const AccountWelcomeView = () => {
 	const [deviceFlow, setDeviceFlow] = useState<DeviceFlowInfo | null>(null)
 	const [busy, setBusy] = useState(false)
 	const [feedback, setFeedback] = useState<string | null>(null)
+	const [showPassword, setShowPassword] = useState(false)
+	const [copiedCode, setCopiedCode] = useState(false)
 
 	useEffect(() => {
 		const client = RuntimeServiceClient as unknown as {
@@ -90,9 +94,30 @@ export const AccountWelcomeView = () => {
 	)
 
 	const cancelDevice = useCallback(async () => {
-		await RuntimeServiceClient.cancelMeowAccDeviceFlow(EmptyRequest.create({})).catch(() => undefined)
-		if (mountedRef.current) setDeviceFlow(null)
+		try {
+			await RuntimeServiceClient.cancelMeowAccDeviceFlow(EmptyRequest.create({}))
+		} catch {
+			// Still clear local pending device card
+		} finally {
+			if (mountedRef.current) setDeviceFlow(null)
+		}
 	}, [mountedRef])
+
+	const handleCopyCode = useCallback(async () => {
+		if (!deviceFlow?.userCode) return
+		const ok = await copyToClipboard(deviceFlow.userCode)
+		if (!mountedRef.current) return
+		if (ok) {
+			setCopiedCode(true)
+			setTimeout(() => {
+				if (mountedRef.current) setCopiedCode(false)
+			}, 1800)
+		}
+	}, [deviceFlow?.userCode, mountedRef])
+
+	const handleOpenUrl = useCallback(async (url: string) => {
+		await UiServiceClient.openUrl(StringRequest.create({ value: url })).catch(() => undefined)
+	}, [])
 
 	const handleSubmitCredentials = useCallback(async () => {
 		if (!acceptTerms || !acceptPrivacy || !acceptTelemetry) {
@@ -157,34 +182,67 @@ export const AccountWelcomeView = () => {
 
 			{deviceFlow?.userCode && (
 				<div
-					className="w-full rounded border border-primary/40 bg-primary/10 p-2.5 text-xs flex flex-col gap-1.5"
-					data-testid="account-device-card">
-					<div className="font-medium">Waiting for browser authorization…</div>
-					<div>
-						User Code: <code className="font-mono font-bold text-sm">{deviceFlow.userCode}</code>
+					className="w-full rounded-md border border-lumi/45 bg-lumi/10 p-3 text-xs flex flex-col gap-2"
+					data-testid="account-device-card"
+					role="status">
+					<div className="font-medium text-foreground">Waiting for browser authorization…</div>
+					<div className="flex items-center justify-between gap-2 rounded border border-border-panel bg-background px-2.5 py-1.5">
+						<div className="flex items-center gap-1.5 min-w-0">
+							<span className="text-[11px] text-description">Code:</span>
+							<code className="font-mono font-bold text-sm tracking-wider select-all">{deviceFlow.userCode}</code>
+						</div>
+						<button
+							className="inline-flex items-center gap-1 rounded border border-border-panel bg-input-background px-2 py-0.5 text-[11px] text-foreground hover:bg-list-hover cursor-pointer"
+							data-testid="account-device-copy-btn"
+							onClick={() => void handleCopyCode()}
+							type="button">
+							{copiedCode ? <Check aria-hidden className="size-3" /> : <Copy aria-hidden className="size-3" />}
+							{copiedCode ? "Copied" : "Copy"}
+						</button>
 					</div>
-					{deviceFlow.verificationUri && (
-						<VSCodeLink href={deviceFlow.verificationUri}>Open Verification Page</VSCodeLink>
-					)}
-					<VSCodeButton appearance="secondary" onClick={() => void cancelDevice()}>
-						Cancel
-					</VSCodeButton>
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						{deviceFlow.verificationUri && (
+							<button
+								className="inline-flex items-center gap-1 text-[11px] text-link hover:underline bg-transparent border-0 p-0 cursor-pointer"
+								onClick={() => void handleOpenUrl(deviceFlow.verificationUri!)}
+								type="button">
+								Open Verification Page
+								<ExternalLink aria-hidden className="size-3" />
+							</button>
+						)}
+						<VSCodeButton appearance="secondary" onClick={() => void cancelDevice()}>
+							Cancel
+						</VSCodeButton>
+					</div>
 				</div>
 			)}
 
-			<div className="w-full rounded border border-border/30 p-2.5 flex flex-col gap-2 text-xs">
+			<form
+				className="w-full rounded-md border border-border-panel p-3 flex flex-col gap-2 text-xs"
+				onSubmit={(e) => {
+					e.preventDefault()
+					if (!busy && email.trim() && password) {
+						void handleSubmitCredentials()
+					}
+				}}>
 				<div className="flex gap-1.5">
 					<button
+						aria-pressed={mode === "login"}
 						className={`flex-1 rounded py-1 border cursor-pointer text-[11px] ${
-							mode === "login" ? "border-primary bg-primary/10 font-medium" : "border-border/30 bg-transparent"
+							mode === "login"
+								? "border-lumi bg-lumi/12 text-foreground font-medium"
+								: "border-border-panel bg-transparent text-description hover:text-foreground"
 						}`}
 						onClick={() => setMode("login")}
 						type="button">
 						Sign In
 					</button>
 					<button
+						aria-pressed={mode === "signup"}
 						className={`flex-1 rounded py-1 border cursor-pointer text-[11px] ${
-							mode === "signup" ? "border-primary bg-primary/10 font-medium" : "border-border/30 bg-transparent"
+							mode === "signup"
+								? "border-lumi bg-lumi/12 text-foreground font-medium"
+								: "border-border-panel bg-transparent text-description hover:text-foreground"
 						}`}
 						onClick={() => setMode("signup")}
 						type="button">
@@ -193,40 +251,51 @@ export const AccountWelcomeView = () => {
 				</div>
 
 				<input
-					className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
+					autoComplete="email"
+					className="rounded border border-input-border bg-input-background px-2 py-1.5 text-xs text-input-foreground placeholder:text-input-placeholder"
 					data-testid="account-email-input"
 					onChange={(e) => setEmail(e.target.value)}
 					placeholder="Email"
 					type="email"
 					value={email}
 				/>
-				<input
-					className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
-					data-testid="account-password-input"
-					onChange={(e) => setPassword(e.target.value)}
-					placeholder="Password"
-					type="password"
-					value={password}
-				/>
+				<div className="relative">
+					<input
+						autoComplete="off"
+						className="w-full rounded border border-input-border bg-input-background px-2 py-1.5 pr-8 text-xs text-input-foreground placeholder:text-input-placeholder"
+						data-testid="account-password-input"
+						onChange={(e) => setPassword(e.target.value)}
+						placeholder="Password"
+						type={showPassword ? "text" : "password"}
+						value={password}
+					/>
+					<button
+						aria-label={showPassword ? "Hide password" : "Show password"}
+						className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-description hover:text-foreground cursor-pointer bg-transparent border-0"
+						onClick={() => setShowPassword((prev) => !prev)}
+						type="button">
+						{showPassword ? <EyeOff aria-hidden className="size-3.5" /> : <Eye aria-hidden className="size-3.5" />}
+					</button>
+				</div>
 
 				{mode === "signup" && (
 					<>
 						<input
-							className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
+							className="rounded border border-input-border bg-input-background px-2 py-1.5 text-xs text-input-foreground placeholder:text-input-placeholder"
 							onChange={(e) => setDisplayName(e.target.value)}
 							placeholder="Display Name (optional)"
 							type="text"
 							value={displayName}
 						/>
 						<input
-							className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
+							className="rounded border border-input-border bg-input-background px-2 py-1.5 text-xs text-input-foreground placeholder:text-input-placeholder"
 							onChange={(e) => setWorkspaceName(e.target.value)}
 							placeholder="Workspace / Studio Name (optional)"
 							type="text"
 							value={workspaceName}
 						/>
 						<select
-							className="rounded border border-border/40 bg-background px-2 py-1.5 text-xs"
+							className="rounded border border-input-border bg-input-background px-2 py-1.5 text-xs text-input-foreground"
 							onChange={(e) => setTier(e.target.value)}
 							value={tier}>
 							<option value="solo">Solo Maker</option>
@@ -237,20 +306,20 @@ export const AccountWelcomeView = () => {
 				)}
 
 				<label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
-					<input checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} type="checkbox" />
+					<input checked={acceptTerms} className="accent-lumi" onChange={(e) => setAcceptTerms(e.target.checked)} type="checkbox" />
 					<span>Accept Terms of Service</span>
 				</label>
 				<label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
-					<input checked={acceptPrivacy} onChange={(e) => setAcceptPrivacy(e.target.checked)} type="checkbox" />
+					<input checked={acceptPrivacy} className="accent-lumi" onChange={(e) => setAcceptPrivacy(e.target.checked)} type="checkbox" />
 					<span>Accept Privacy Policy</span>
 				</label>
 				<label className="flex items-center gap-1.5 text-[11px] cursor-pointer">
-					<input checked={acceptTelemetry} onChange={(e) => setAcceptTelemetry(e.target.checked)} type="checkbox" />
+					<input checked={acceptTelemetry} className="accent-lumi" onChange={(e) => setAcceptTelemetry(e.target.checked)} type="checkbox" />
 					<span>Accept Structural Telemetry Agreement</span>
 				</label>
 
 				{feedback && (
-					<div className="text-[11px] text-amber-400" data-testid="account-welcome-feedback">
+					<div aria-live="polite" className="text-[11px] text-warning" data-testid="account-welcome-feedback" role="alert">
 						{feedback}
 					</div>
 				)}
@@ -259,10 +328,11 @@ export const AccountWelcomeView = () => {
 					className="w-full"
 					data-testid="account-credentials-submit-btn"
 					disabled={busy || !email.trim() || !password}
-					onClick={() => void handleSubmitCredentials()}>
+					onClick={() => void handleSubmitCredentials()}
+					type="button">
 					{mode === "signup" ? "Create MEOW/ACC Account" : "Sign In to MEOW/ACC"}
 				</VSCodeButton>
-			</div>
+			</form>
 
 			<VSCodeButton
 				appearance="secondary"

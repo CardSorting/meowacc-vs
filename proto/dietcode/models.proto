@@ -385,7 +385,8 @@ enum ApiProvider {
   CLOUDFLARE = 41;
   GOOGLE_PERSONAL = 42;
   CLAUDE_SUBSCRIPTION_DIRECTSDK = 43;
-  CLINE_PASS = 44;
+  // Removed provider; tag retained as deprecated for protobuf wire compatibility.
+  CLINE_PASS = 44 [deprecated = true];
   OPENCODE = 45;
 }
 

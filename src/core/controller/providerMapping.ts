@@ -46,13 +46,13 @@ const SECRET_KEY_PROVIDER_PAIRS: ReadonlyArray<readonly [string, string]> = [
 	["ocaRefreshToken", "oca"],
 	["cloudflareApiToken", "cloudflare"],
 	["vertexApiKey", "vertex"],
-	["clineApiKey", "cline-pass"],
 ]
 
 export const SECRET_KEY_TO_RUNTIME_PROVIDER: Record<string, string> = Object.fromEntries(SECRET_KEY_PROVIDER_PAIRS)
 
 export const SECRET_FIELD_KEYS = new Set<string>([
 	...Object.keys(SECRET_KEY_TO_RUNTIME_PROVIDER),
+	"clineApiKey",
 	"dietcodeAccountId",
 	"authNonce",
 	"mcpOAuthSecrets",
@@ -105,7 +105,6 @@ export const PROTO_PROVIDER_TO_RUNTIME_ID: Record<number, string> = {
 	[ApiProvider.CLOUDFLARE]: "cloudflare",
 	[ApiProvider.GOOGLE_PERSONAL]: "gemini",
 	[ApiProvider.CLAUDE_SUBSCRIPTION_DIRECTSDK]: "claude-subscription-directsdk-experimental",
-	[ApiProvider.CLINE_PASS]: "cline-pass",
 	[ApiProvider.OPENCODE]: "opencode",
 }
 
@@ -154,7 +153,6 @@ const PROTO_PROVIDER_TO_WEBVIEW_ID: Record<number, string> = {
 	[ApiProvider.CLOUDFLARE]: "cloudflare",
 	[ApiProvider.GOOGLE_PERSONAL]: "gemini",
 	[ApiProvider.CLAUDE_SUBSCRIPTION_DIRECTSDK]: "claude-subscription-directsdk-experimental",
-	[ApiProvider.CLINE_PASS]: "cline-pass",
 	[ApiProvider.OPENCODE]: "opencode",
 }
 
@@ -188,9 +186,6 @@ export function resolveSelectedModelId(
 	if (prov === "nousresearch" || prov === "nous-research") {
 		return pick(`${prefix}NousResearchModelId`) ?? pick(`${prefix}ApiModelId`)
 	}
-	if (prov === "cline-pass") {
-		return pick(`${prefix}ClinePassModelId`) ?? pick(`${prefix}ApiModelId`)
-	}
 	if (prov === "opencode") {
 		return pick(`${prefix}OpencodeModelId`) ?? pick(`${prefix}ApiModelId`)
 	}
@@ -210,7 +205,6 @@ export function resolveSelectedModelId(
 		pick(`${prefix}ApiModelId`) ??
 		pick(`${prefix}OpenRouterModelId`) ??
 		pick(`${prefix}NousResearchModelId`) ??
-		pick(`${prefix}ClinePassModelId`) ??
 		pick(`${prefix}OpencodeModelId`)
 	)
 }

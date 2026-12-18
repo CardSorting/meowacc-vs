@@ -74,8 +74,6 @@ function convertApiProviderToProto(provider: string | undefined): ProtoApiProvid
 			return ProtoApiProvider.OPENROUTER
 		case "nousResearch":
 			return ProtoApiProvider.NOUSRESEARCH
-		case "cline-pass":
-			return ProtoApiProvider.CLINE_PASS
 		case "openai-codex":
 			return ProtoApiProvider.OPENAI_CODEX
 		case "claude-code":
@@ -98,8 +96,6 @@ function convertProtoToApiProvider(provider: ProtoApiProvider): ApiProvider {
 			return "openrouter"
 		case ProtoApiProvider.NOUSRESEARCH:
 			return "nousResearch"
-		case ProtoApiProvider.CLINE_PASS:
-			return "cline-pass"
 		case ProtoApiProvider.OPENAI_CODEX:
 			return "openai-codex"
 		case ProtoApiProvider.CLAUDE_CODE:
@@ -126,7 +122,6 @@ export function convertApiConfigurationToProto(config: ApiConfiguration): ProtoA
 		openRouterApiKey: config.openRouterApiKey,
 		openRouterProviderSorting: config.openRouterProviderSorting,
 		nousResearchApiKey: config.nousResearchApiKey,
-		clineApiKey: config.clineApiKey,
 		cloudflareAccountId: config.cloudflareAccountId,
 		cloudflareApiToken: config.cloudflareApiToken,
 		claudeSubscriptionDirectSdkPythonPath: config.claudeSubscriptionDirectSdkPythonPath,
@@ -141,8 +136,6 @@ export function convertApiConfigurationToProto(config: ApiConfiguration): ProtoA
 		planModeOpenRouterModelInfo: convertModelInfoToProtoOpenRouter(config.planModeOpenRouterModelInfo),
 		planModeNousResearchModelId: config.planModeNousResearchModelId,
 		planModeNousResearchModelInfo: convertModelInfoToProtoOpenRouter(config.planModeNousResearchModelInfo),
-		planModeClinePassModelId: config.planModeClinePassModelId,
-		planModeClinePassModelInfo: convertModelInfoToProtoOpenRouter(config.planModeClinePassModelInfo),
 		planModeOpencodeModelId: config.planModeOpencodeModelId,
 		planModeOpencodeModelInfo: convertModelInfoToProtoOpenRouter(config.planModeOpencodeModelInfo),
 
@@ -155,8 +148,6 @@ export function convertApiConfigurationToProto(config: ApiConfiguration): ProtoA
 		actModeOpenRouterModelInfo: convertModelInfoToProtoOpenRouter(config.actModeOpenRouterModelInfo),
 		actModeNousResearchModelId: config.actModeNousResearchModelId,
 		actModeNousResearchModelInfo: convertModelInfoToProtoOpenRouter(config.actModeNousResearchModelInfo),
-		actModeClinePassModelId: config.actModeClinePassModelId,
-		actModeClinePassModelInfo: convertModelInfoToProtoOpenRouter(config.actModeClinePassModelInfo),
 		actModeOpencodeModelId: config.actModeOpencodeModelId,
 		actModeOpencodeModelInfo: convertModelInfoToProtoOpenRouter(config.actModeOpencodeModelInfo),
 	}
@@ -173,7 +164,6 @@ export function convertProtoToApiConfiguration(protoConfig: ProtoApiConfiguratio
 		openRouterApiKey: protoConfig.openRouterApiKey,
 		openRouterProviderSorting: protoConfig.openRouterProviderSorting,
 		nousResearchApiKey: protoConfig.nousResearchApiKey,
-		clineApiKey: protoConfig.clineApiKey,
 		cloudflareAccountId: protoConfig.cloudflareAccountId,
 		cloudflareApiToken: protoConfig.cloudflareApiToken,
 		claudeSubscriptionDirectSdkPythonPath: protoConfig.claudeSubscriptionDirectSdkPythonPath,
@@ -191,8 +181,6 @@ export function convertProtoToApiConfiguration(protoConfig: ProtoApiConfiguratio
 		planModeOpenRouterModelInfo: convertProtoToModelInfo(protoConfig.planModeOpenRouterModelInfo),
 		planModeNousResearchModelId: protoConfig.planModeNousResearchModelId,
 		planModeNousResearchModelInfo: convertProtoToModelInfo(protoConfig.planModeNousResearchModelInfo),
-		planModeClinePassModelId: protoConfig.planModeClinePassModelId,
-		planModeClinePassModelInfo: convertProtoToModelInfo(protoConfig.planModeClinePassModelInfo),
 		planModeOpencodeModelId: protoConfig.planModeOpencodeModelId,
 		planModeOpencodeModelInfo: convertProtoToModelInfo(protoConfig.planModeOpencodeModelInfo),
 
@@ -206,8 +194,6 @@ export function convertProtoToApiConfiguration(protoConfig: ProtoApiConfiguratio
 		actModeOpenRouterModelInfo: convertProtoToModelInfo(protoConfig.actModeOpenRouterModelInfo),
 		actModeNousResearchModelId: protoConfig.actModeNousResearchModelId,
 		actModeNousResearchModelInfo: convertProtoToModelInfo(protoConfig.actModeNousResearchModelInfo),
-		actModeClinePassModelId: protoConfig.actModeClinePassModelId,
-		actModeClinePassModelInfo: convertProtoToModelInfo(protoConfig.actModeClinePassModelInfo),
 		actModeOpencodeModelId: protoConfig.actModeOpencodeModelId,
 		actModeOpencodeModelInfo: convertProtoToModelInfo(protoConfig.actModeOpencodeModelInfo),
 	}

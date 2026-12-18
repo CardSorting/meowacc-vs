@@ -6,7 +6,6 @@ export type ApiProvider =
 	| "openai-codex"
 	| "claude-subscription-directsdk-experimental"
 	| "nousResearch"
-	| "cline-pass"
 	| "opencode"
 	| "cloudflare"
 	| "dietcode"

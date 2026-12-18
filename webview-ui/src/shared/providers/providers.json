@@ -17,10 +17,6 @@
 			"label": "NousResearch"
 		},
 		{
-			"value": "cline-pass",
-			"label": "Cline Pass"
-		},
-		{
 			"value": "opencode",
 			"label": "OpenCode (Console Login)"
 		},

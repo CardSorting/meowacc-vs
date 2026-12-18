@@ -311,4 +311,84 @@ describe("Onboarding & Telemetry Consent Controller Sync", () => {
 		expect(telJson.harnessTrends.passRate).toBe(0.98)
 		expect(telJson.sessionMetrics.turns).toBe(0)
 	})
+
+	it("rejects invalid baseUrl, retired providers, and enforces workspace allowedPostures server-side", async () => {
+		const rt = new MockTelemetryRuntime()
+		harness = createTestRpcHarness({ runtime: rt })
+		const { controller } = harness
+
+		const badUrlRes = await completeOnboarding(
+			controller,
+			OnboardingCompleteRequest.create({
+				provider: "ollama",
+				baseUrl: "javascript:alert(1)",
+				posture: "accept_edits",
+				acceptTerms: false,
+				acceptPrivacy: false,
+				acceptTelemetry: false,
+				skipped: false,
+			}),
+		)
+		expect(badUrlRes.ok).toBe(false)
+		expect(badUrlRes.error).toContain("http:// or https://")
+
+		const retiredRes = await completeOnboarding(
+			controller,
+			OnboardingCompleteRequest.create({
+				provider: "bard",
+				posture: "accept_edits",
+				acceptTerms: false,
+				acceptPrivacy: false,
+				acceptTelemetry: false,
+				skipped: false,
+			}),
+		)
+		expect(retiredRes.ok).toBe(false)
+		expect(retiredRes.error).toContain("retired")
+
+		const removedClinePassRes = await completeOnboarding(
+			controller,
+			OnboardingCompleteRequest.create({
+				provider: "cline-pass",
+				posture: "accept_edits",
+				acceptTerms: false,
+				acceptPrivacy: false,
+				acceptTelemetry: false,
+				skipped: false,
+			}),
+		)
+		expect(removedClinePassRes.ok).toBe(false)
+		expect(removedClinePassRes.error).toContain("removed")
+
+		await controller.applyMeowAccSummary({
+			authenticated: true,
+			orgId: "org_studio",
+			orgName: "Sovereign Labs",
+			planTier: "studio",
+			seatRole: "member",
+		})
+
+		const clampedRes = await completeOnboarding(
+			controller,
+			OnboardingCompleteRequest.create({
+				provider: "ollama",
+				baseUrl: "http://127.0.0.1:11434",
+				model: "qwen2.5-coder:7b",
+				posture: "full_access",
+				acceptTerms: true,
+				acceptPrivacy: true,
+				acceptTelemetry: false,
+				skipped: false,
+			}),
+		)
+		expect(clampedRes.ok).toBe(true)
+		const clampedJson = JSON.parse(clampedRes.json)
+		expect(clampedJson.posture).toBe("auto_review")
+		expect(clampedJson.postureAdjusted).toBe(true)
+		expect(controller.getActivePosture()).toBe("auto_review")
+
+		const statusRes = await getOnboardingStatus(controller, EmptyRequest.create({}))
+		const statusJson = JSON.parse(statusRes.json)
+		expect(statusJson.providerReadiness.baseUrl).toBe("http://127.0.0.1:11434")
+	})
 })

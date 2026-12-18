@@ -29,6 +29,8 @@ const REHYPE_PLUGINS = [[rehypeHighlight as any, {} as Options]] as any
 
 const FILE_EXISTS_CACHE_MAX = 512
 const FILE_EXISTS_TTL_MS = 30_000
+const FILE_EXISTS_MAX_INFLIGHT = 64
+const FILE_EXISTS_TIMEOUT_MS = 5_000
 const fileExistsCache = new Map<string, { exists: boolean; expiresAt: number }>()
 const fileExistsInFlight = new Map<string, Promise<boolean>>()
 
@@ -45,7 +47,17 @@ function checkFileExistsCached(filePath: string): Promise<boolean> {
 	if (inflight) {
 		return inflight
 	}
-	const promise = FileServiceClient.ifFileExistsRelativePath(StringRequest.create({ value: filePath }))
+	if (fileExistsInFlight.size >= FILE_EXISTS_MAX_INFLIGHT) {
+		return Promise.resolve(false)
+	}
+	let timeoutId: ReturnType<typeof setTimeout> | undefined
+	const deadline = new Promise<never>((_resolve, reject) => {
+		timeoutId = setTimeout(() => reject(new Error("file-exists probe timed out")), FILE_EXISTS_TIMEOUT_MS)
+	})
+	const promise = Promise.race([
+		FileServiceClient.ifFileExistsRelativePath(StringRequest.create({ value: filePath })),
+		deadline,
+	])
 		.then((res) => {
 			const exists = Boolean(res?.value)
 			if (fileExistsCache.size >= FILE_EXISTS_CACHE_MAX) {
@@ -57,6 +69,7 @@ function checkFileExistsCached(filePath: string): Promise<boolean> {
 		})
 		.catch(() => false)
 		.finally(() => {
+			if (timeoutId !== undefined) clearTimeout(timeoutId)
 			fileExistsInFlight.delete(filePath)
 		})
 	fileExistsInFlight.set(filePath, promise)

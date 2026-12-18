@@ -104,7 +104,7 @@ const SETTINGS_QUICK_JUMP_INDEX: QuickJumpEntry[] = [
 		label: "API Provider & Models",
 		tabId: "api-config",
 		tabName: "Models",
-		keywords: "openrouter codex claude cloudflare opencode cline pass nous api key model plan act separate",
+		keywords: "openrouter codex claude cloudflare opencode nous api key model plan act separate",
 	},
 	{
 		id: "execution",

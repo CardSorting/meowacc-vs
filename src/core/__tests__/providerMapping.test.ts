@@ -20,12 +20,12 @@ describe("providerMapping parity", () => {
 		expect(normalizeProviderId(ApiProvider.GEMINI)).toBe("gemini")
 		expect(normalizeProviderId(ApiProvider.DEEPSEEK)).toBe("deepseek")
 		expect(normalizeProviderId(ApiProvider.NOUSRESEARCH)).toBe("nous-research")
-		expect(normalizeProviderId(ApiProvider.CLINE_PASS)).toBe("cline-pass")
+		expect(normalizeProviderId(ApiProvider.CLINE_PASS)).toBeUndefined()
 		expect(normalizeProviderId(ApiProvider.CLOUDFLARE)).toBe("cloudflare")
 		expect(normalizeProviderId(ApiProvider.CLAUDE_SUBSCRIPTION_DIRECTSDK)).toBe(
 			"claude-subscription-directsdk-experimental",
 		)
-		expect(Object.keys(PROTO_PROVIDER_TO_RUNTIME_ID).length).toBeGreaterThanOrEqual(45)
+		expect(Object.keys(PROTO_PROVIDER_TO_RUNTIME_ID).length).toBeGreaterThanOrEqual(44)
 	})
 
 	it("parses string-slug models.list catalogs without undefined keys", () => {

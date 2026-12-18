@@ -2,11 +2,13 @@
 import { useEffect } from "react"
 
 interface AppKeyboardShortcutsOptions {
+	showOnboarding?: boolean
 	showSettings: boolean
 	showMcp: boolean
 	showAccount: boolean
 	showWorktrees: boolean
 	showHistory: boolean
+	hideOnboarding?: () => void
 	hideSettings: () => void
 	closeMcpView: () => void
 	hideAccount: () => void
@@ -41,11 +43,13 @@ function isEditableWithNonEmptyValue(target: EventTarget | null): boolean {
  * - Cmd/Ctrl + Shift + H toggles Past Chats when in chat
  */
 export function useAppKeyboardShortcuts({
+	showOnboarding = false,
 	showSettings,
 	showMcp,
 	showAccount,
 	showWorktrees,
 	showHistory,
+	hideOnboarding,
 	hideSettings,
 	closeMcpView,
 	hideAccount,
@@ -62,8 +66,11 @@ export function useAppKeyboardShortcuts({
 
 			const isMod = event.metaKey || event.ctrlKey
 
-			// Cmd/Ctrl + , toggles Settings
+			// Cmd/Ctrl + , toggles Settings (blocked while onboarding modal owns focus)
 			if (isMod && !event.altKey && !event.shiftKey && event.key === ",") {
+				if (showOnboarding) {
+					return
+				}
 				event.preventDefault()
 				if (showSettings) {
 					hideSettings()
@@ -75,7 +82,7 @@ export function useAppKeyboardShortcuts({
 
 			// Cmd/Ctrl + Shift + H toggles Past Chats
 			if (isMod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "h") {
-				if (!showSettings && !showMcp && !showAccount && !showWorktrees) {
+				if (!showOnboarding && !showSettings && !showMcp && !showAccount && !showWorktrees) {
 					event.preventDefault()
 					if (showHistory) {
 						hideHistory()
@@ -95,7 +102,10 @@ export function useAppKeyboardShortcuts({
 				return
 			}
 
-			if (showSettings) {
+			if (showOnboarding && hideOnboarding) {
+				event.preventDefault()
+				hideOnboarding()
+			} else if (showSettings) {
 				event.preventDefault()
 				hideSettings()
 			} else if (showMcp) {
@@ -116,11 +126,13 @@ export function useAppKeyboardShortcuts({
 		window.addEventListener("keydown", handleKeyDown)
 		return () => window.removeEventListener("keydown", handleKeyDown)
 	}, [
+		showOnboarding,
 		showSettings,
 		showMcp,
 		showAccount,
 		showWorktrees,
 		showHistory,
+		hideOnboarding,
 		hideSettings,
 		closeMcpView,
 		hideAccount,

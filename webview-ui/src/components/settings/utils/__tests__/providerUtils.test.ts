@@ -16,8 +16,6 @@ describe("provider mode settings", () => {
 			actModeOpencodeModelId: "opencode-act",
 			planModeNousResearchModelId: "hermes-plan",
 			actModeNousResearchModelId: "hermes-act",
-			planModeClinePassModelId: "pass-plan",
-			actModeClinePassModelId: "pass-act",
 			planModeThinkingBudgetTokens: 4096,
 			actModeThinkingBudgetTokens: 1024,
 		}
@@ -27,7 +25,6 @@ describe("provider mode settings", () => {
 			openRouterModelInfo: planModelInfo,
 			opencodeModelId: "opencode-plan",
 			nousResearchModelId: "hermes-plan",
-			clinePassModelId: "pass-plan",
 			thinkingBudgetTokens: 4096,
 		})
 		expect(getModeSpecificFields(config, "act")).toMatchObject({
@@ -36,7 +33,6 @@ describe("provider mode settings", () => {
 			openRouterModelInfo: undefined,
 			opencodeModelId: "opencode-act",
 			nousResearchModelId: "hermes-act",
-			clinePassModelId: "pass-act",
 			thinkingBudgetTokens: 1024,
 		})
 	})

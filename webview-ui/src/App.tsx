@@ -95,16 +95,29 @@ const AppContent = () => {
 	const [showOnboarding, setShowOnboarding] = useState(false)
 	const [onboardingDismissed, setOnboardingDismissed] = useState(false)
 
+	const openOnboarding = useCallback(() => {
+		hideSettings()
+		closeMcpView()
+		hideAccount()
+		hideWorktrees()
+		setOnboardingDismissed(false)
+		setShowOnboarding(true)
+	}, [closeMcpView, hideAccount, hideSettings, hideWorktrees])
+
+	const hideOnboarding = useCallback(() => {
+		setOnboardingDismissed(true)
+		setShowOnboarding(false)
+	}, [])
+
 	useEffect(() => {
 		if (didHydrateState && isNewUser && !welcomeViewCompleted && !onboardingDismissed) {
-			setShowOnboarding(true)
+			openOnboarding()
 		}
-	}, [didHydrateState, isNewUser, welcomeViewCompleted, onboardingDismissed])
+	}, [didHydrateState, isNewUser, welcomeViewCompleted, onboardingDismissed, openOnboarding])
 
 	useEffect(() => {
 		const onOpenOnboarding = () => {
-			setOnboardingDismissed(false)
-			setShowOnboarding(true)
+			openOnboarding()
 		}
 		window.addEventListener("meowacc:open-onboarding", onOpenOnboarding)
 
@@ -122,11 +135,9 @@ const AppContent = () => {
 		const unsub = client.subscribeToRuntimeEvents(EmptyRequest.create({}), {
 			onResponse: (ev) => {
 				if (ev.eventType === "onboarding.open") {
-					setOnboardingDismissed(false)
-					setShowOnboarding(true)
+					openOnboarding()
 				} else if (ev.eventType === "onboarding.completed") {
-					setOnboardingDismissed(true)
-					setShowOnboarding(false)
+					hideOnboarding()
 				}
 			},
 			onError: () => {},
@@ -135,14 +146,16 @@ const AppContent = () => {
 			window.removeEventListener("meowacc:open-onboarding", onOpenOnboarding)
 			unsub()
 		}
-	}, [])
+	}, [hideOnboarding, openOnboarding])
 
 	useAppKeyboardShortcuts({
+		showOnboarding,
 		showSettings,
 		showMcp,
 		showAccount,
 		showWorktrees,
 		showHistory,
+		hideOnboarding,
 		hideSettings,
 		closeMcpView,
 		hideAccount,
@@ -161,32 +174,21 @@ const AppContent = () => {
 	return (
 		<div className="flex h-screen w-full flex-col">
 			{showOnboarding && (
-				<ViewErrorBoundary
-					onReturnToChat={() => {
-						setOnboardingDismissed(true)
-						setShowOnboarding(false)
-					}}
-					resetKey="onboarding"
-					viewName="Onboarding">
-					<SovereignOnboardingView
-						onComplete={() => {
-							setOnboardingDismissed(true)
-							setShowOnboarding(false)
-						}}
-					/>
+				<ViewErrorBoundary onReturnToChat={hideOnboarding} resetKey="onboarding" viewName="Onboarding">
+					<SovereignOnboardingView onComplete={hideOnboarding} />
 				</ViewErrorBoundary>
 			)}
-			{showSettings && (
+			{!showOnboarding && showSettings && (
 				<ViewErrorBoundary onReturnToChat={hideSettings} resetKey={settingsTargetSection ?? "settings"} viewName="Settings">
 					<SettingsView onDone={hideSettings} targetSection={settingsTargetSection} />
 				</ViewErrorBoundary>
 			)}
-			{showMcp && (
+			{!showOnboarding && showMcp && (
 				<ViewErrorBoundary onReturnToChat={closeMcpView} resetKey={mcpTab ?? "mcp"} viewName="MCP Servers">
 					<McpView initialTab={mcpTab} onDone={closeMcpView} />
 				</ViewErrorBoundary>
 			)}
-			{showAccount && (
+			{!showOnboarding && showAccount && (
 				<ViewErrorBoundary onReturnToChat={hideAccount} resetKey="account" viewName="Account">
 					<AccountView
 						activeOrganization={activeOrganization}
@@ -196,7 +198,7 @@ const AppContent = () => {
 					/>
 				</ViewErrorBoundary>
 			)}
-			{showWorktrees && (
+			{!showOnboarding && showWorktrees && (
 				<ViewErrorBoundary onReturnToChat={hideWorktrees} resetKey="worktrees" viewName="Worktrees">
 					<WorktreesView onDone={hideWorktrees} />
 				</ViewErrorBoundary>

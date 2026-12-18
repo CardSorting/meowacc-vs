@@ -5,11 +5,11 @@ import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react"
 import { useState } from "react"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { StateServiceClient } from "@/services/grpc-client"
-import { TabButton } from "@/components/common/TabButton"
 import { validateApiConfiguration } from "@/utils/validate"
 import ApiOptions from "../ApiOptions"
 import Section from "../Section"
-import { syncModeConfigurations } from "../utils/providerUtils"
+import { getProviderEntry } from "../utils/providerRegistry"
+import { normalizeApiConfiguration, syncModeConfigurations } from "../utils/providerUtils"
 import { useApiConfigurationHandlers } from "../utils/useApiConfigurationHandlers"
 
 interface ApiConfigurationSectionProps {
@@ -22,53 +22,76 @@ const ApiConfigurationSection = ({ renderSectionHeader }: ApiConfigurationSectio
 	const { handleFieldsChange } = useApiConfigurationHandlers()
 	const activeMode = planActSeparateModelsSetting ? currentTab : mode
 	const apiErrorMessage = validateApiConfiguration(activeMode, apiConfiguration)
+
+	const planSummary = normalizeApiConfiguration(apiConfiguration, "plan")
+	const actSummary = normalizeApiConfiguration(apiConfiguration, "act")
+	const planProviderLabel = getProviderEntry(planSummary.selectedProvider)?.shortLabel ?? planSummary.selectedProvider
+	const actProviderLabel = getProviderEntry(actSummary.selectedProvider)?.shortLabel ?? actSummary.selectedProvider
+
 	return (
 		<div>
 			{renderSectionHeader?.("api-config")}
 			<Section>
-				{/* Tabs container */}
 				{planActSeparateModelsSetting ? (
-					<div className="rounded-md mb-5">
-						<div className="flex gap-px mb-[10px] -mt-2 border-0 border-b border-solid border-(--vscode-panel-border)">
-							<TabButton
-								disabled={currentTab === "plan"}
-								isActive={currentTab === "plan"}
-								onClick={() => setCurrentTab("plan")}
-								style={{
-									opacity: 1,
-									cursor: "pointer",
-								}}>
-								Planning phase
-							</TabButton>
-							<TabButton
-								disabled={currentTab === "act"}
-								isActive={currentTab === "act"}
-								onClick={() => setCurrentTab("act")}
-								style={{
-									opacity: 1,
-									cursor: "pointer",
-								}}>
-								Implementation phase
-							</TabButton>
+					<div className="flex flex-col gap-3 mb-4">
+						<div
+							aria-label="Model phase configuration"
+							className="grid grid-cols-2 gap-1.5"
+							role="tablist">
+							{(
+								[
+									{
+										id: "plan" as const,
+										title: "Plan",
+										provider: planProviderLabel,
+										model: planSummary.selectedModelId || "Default",
+									},
+									{
+										id: "act" as const,
+										title: "Act",
+										provider: actProviderLabel,
+										model: actSummary.selectedModelId || "Default",
+									},
+								] as const
+							).map((phase) => {
+								const active = currentTab === phase.id
+								return (
+									<button
+										aria-selected={active}
+										className={`flex flex-col gap-0.5 rounded-md border px-2.5 py-2 text-left transition-colors cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-border ${
+											active
+												? "border-lumi bg-lumi/12 text-foreground"
+												: "border-border-panel bg-input-background/25 text-description hover:text-foreground hover:bg-list-hover"
+										}`}
+										data-testid={`mode-tab-${phase.id}`}
+										key={phase.id}
+										onClick={() => setCurrentTab(phase.id)}
+										role="tab"
+										type="button">
+										<div className="flex items-center justify-between gap-1.5">
+											<span className="text-xs font-medium text-foreground">{phase.title}</span>
+											<span className="text-[10px] text-description truncate">{phase.provider}</span>
+										</div>
+										<span className="text-[10px] font-mono text-description truncate">{phase.model}</span>
+									</button>
+								)
+							})}
 						</div>
 
-						{/* Content container */}
-						<div className="-mb-3">
-							<ApiOptions apiErrorMessage={apiErrorMessage} currentMode={currentTab} showModelOptions={true} />
-						</div>
+						<ApiOptions apiErrorMessage={apiErrorMessage} currentMode={currentTab} showModelOptions={true} />
 					</div>
 				) : (
-					<ApiOptions apiErrorMessage={apiErrorMessage} currentMode={mode} showModelOptions={true} />
+					<div className="mb-4">
+						<ApiOptions apiErrorMessage={apiErrorMessage} currentMode={mode} showModelOptions={true} />
+					</div>
 				)}
 
-				<div className="mb-[5px]">
+				<div className="rounded-md border border-border-panel/80 bg-input-background/20 px-3 py-2">
 					<VSCodeCheckbox
 						checked={planActSeparateModelsSetting}
-						className="mb-[5px]"
 						onChange={async (e: any) => {
 							const checked = e.target.checked === true
 							try {
-								// If unchecking the toggle, wait a bit for state to update, then sync configurations
 								if (!checked) {
 									await syncModeConfigurations(apiConfiguration, currentTab, handleFieldsChange)
 								}
@@ -83,10 +106,8 @@ const ApiConfigurationSection = ({ renderSectionHeader }: ApiConfigurationSectio
 						}}>
 						Use different models for Plan and Act modes
 					</VSCodeCheckbox>
-					<p className="text-xs mt-[5px] text-(--vscode-descriptionForeground)">
-						Configure separate models for the planning and implementation phases. The agent automatically transitions
-						between these modes — for example, a strong reasoning model can plan while a faster coding model
-						implements.
+					<p className="text-[11px] m-0 mt-1 text-description">
+						Pair a reasoning model for planning with a fast coding model for edits.
 					</p>
 				</div>
 			</Section>

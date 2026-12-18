@@ -4,8 +4,6 @@ import {
 	ApiProvider,
 	claudeSubscriptionDirectSdkDefaultModelId,
 	claudeSubscriptionDirectSdkModels,
-	clinePassDefaultModelId,
-	clinePassModels,
 	cloudflareDefaultModelId,
 	cloudflareModels,
 	ModelInfo,
@@ -50,9 +48,6 @@ export function normalizeApiConfiguration(
 		(currentMode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider) || "openrouter"
 	const aliases: Record<string, ApiProvider> = {
 		"claude-code": "claude-subscription-directsdk-experimental",
-		"cline-pass": "cline-pass",
-		cline: "cline-pass",
-		clinepass: "cline-pass",
 		nous: "nousResearch",
 		nousresearch: "nousResearch",
 		"nous-research": "nousResearch",
@@ -133,18 +128,6 @@ export function normalizeApiConfiguration(
 						: nousResearchModels[nousResearchDefaultModelId],
 			}
 		}
-		case "cline-pass": {
-			const clinePassModelId =
-				currentMode === "plan" ? apiConfiguration?.planModeClinePassModelId : apiConfiguration?.actModeClinePassModelId
-			return {
-				selectedProvider: provider,
-				selectedModelId: clinePassModelId || clinePassDefaultModelId,
-				selectedModelInfo:
-					clinePassModelId && clinePassModelId in clinePassModels
-						? clinePassModels[clinePassModelId as keyof typeof clinePassModels]
-						: clinePassModels[clinePassDefaultModelId],
-			}
-		}
 		case "opencode": {
 			const opencodeModelId =
 				currentMode === "plan" ? apiConfiguration?.planModeOpencodeModelId : apiConfiguration?.actModeOpencodeModelId
@@ -173,10 +156,6 @@ export function getModeSpecificFields(apiConfiguration: ApiConfiguration | undef
 	return {
 		apiModelId: mode === "plan" ? apiConfiguration?.planModeApiModelId : apiConfiguration?.actModeApiModelId,
 		apiProvider: mode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider,
-		clinePassModelId:
-			mode === "plan" ? apiConfiguration?.planModeClinePassModelId : apiConfiguration?.actModeClinePassModelId,
-		clinePassModelInfo:
-			mode === "plan" ? apiConfiguration?.planModeClinePassModelInfo : apiConfiguration?.actModeClinePassModelInfo,
 		opencodeModelId: mode === "plan" ? apiConfiguration?.planModeOpencodeModelId : apiConfiguration?.actModeOpencodeModelId,
 		opencodeModelInfo:
 			mode === "plan" ? apiConfiguration?.planModeOpencodeModelInfo : apiConfiguration?.actModeOpencodeModelInfo,
@@ -231,10 +210,6 @@ export async function syncModeConfigurations(
 		case "nousResearch":
 			updates.planModeNousResearchModelId = sourceFields.nousResearchModelId
 			updates.actModeNousResearchModelId = sourceFields.nousResearchModelId
-			break
-		case "cline-pass":
-			updates.planModeClinePassModelId = sourceFields.clinePassModelId
-			updates.actModeClinePassModelId = sourceFields.clinePassModelId
 			break
 		case "opencode":
 			updates.planModeOpencodeModelId = sourceFields.opencodeModelId
