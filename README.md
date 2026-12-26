@@ -16,16 +16,33 @@
 ### ProtoBus & HostBridge RPC • LUMI Sidebar Webview • HEAV3NS-MICRO Rust Runtime
 
 [![VS Code](https://img.shields.io/badge/VS_Code-1.95%2B-007ACC.svg?style=flat-square&logo=visualstudiocode)](https://code.visualstudio.com)
+[![MEOW/ACC](https://img.shields.io/badge/MEOW%2FACC-MA--002_Classic-2849bc.svg?style=flat-square)](https://meowacc.com)
+[![Native Mac](https://img.shields.io/badge/Upgrade-MEOWACC_Native_%248%2Fmo-ff2d8d.svg?style=flat-square)](https://meowacc.com/code)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6.svg?style=flat-square&logo=typescript)](https://www.typescriptlang.org)
 [![Joyzoning Sovereign](https://img.shields.io/badge/Architecture-Joyzoning_5--Zone-blueviolet.svg?style=flat-square)](docs/CONSTITUTION.md)
 [![RPC Contracts](https://img.shields.io/badge/Protobuf-198_RPCs_(13%2B3_Services)-10B981.svg?style=flat-square)](docs/knowledgebase/02-protobus-and-hostbridge-rpc.md)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg?style=flat-square)](LICENSE)
 
 <p align="center">
-  <b>MEOWACC-VS</b> is a VS Code extension uniting a <b>5-zone Joyzoned TypeScript Extension Host</b>, the <b>LUMI React sidebar webview</b>, and the <b>HEAV3NS-MICRO</b> Rust agent runtime over typed <b>ProtoBus</b> (13 services, 181 RPCs) and <b>HostBridge</b> (3 services, 17 RPCs) contracts—backed by crash-safe WAL/CAS chat storage, buffered streaming diff playback, cross-platform shell &amp; worktree tooling, and adaptive 3-tier Speech-to-Text.
+  <b>MEOWACC-VS (MA-002 · Classic)</b> is the free-forever VS Code edition of <a href="https://meowacc.com"><b>MEOW/ACC</b></a>, uniting a <b>5-zone Joyzoned TypeScript Extension Host</b>, the <b>LUMI React sidebar webview</b>, and the <b>HEAV3NS-MICRO</b> Rust agent runtime with <b>0% BYOK markup</b> across 65+ providers. Ready for zero-Electron native speed, 4 concurrent Mac Pods, Agent Swarm, and Double-Wrapped Computer Use? Step up to <a href="https://meowacc.com/code"><b>MEOWACC Native (MA-001)</b></a> on macOS.
 </p>
 
 </div>
+
+---
+
+## 🚪 Two Doors, One Rust Engine: `MEOWACC-VS` Classic → `MEOWACC` Native
+
+`MEOWACC-VS` shares the exact same `HEAV3NS-MICRO` Rust runtime, `.heav3ns` workspace WAL, REWIND checkpoints, and 0% BYOK markup as [MEOWACC Native](https://meowacc.com/code) (`MA-001`)—so teams can start free in VS Code and upgrade anytime without lock-in:
+
+| Edition | Catalog | Best For | Pricing | Highlights | Link |
+| :--- | :---: | :--- | :--- | :--- | :--- |
+| **MEOWACC-VS Classic** | `MA-002` | VS Code & CLI developers | **$0 forever** | LUMI sidebar, `HEAV3NS-MICRO` engine, built-in free models, 0% BYOK markup across 65+ providers | [Start Free](https://meowacc.com/pricing) |
+| **MEOWACC Native** | `MA-001` | Solo macOS builders (`macOS 14+`) | **$8/mo** annual (`$10/mo` monthly) | Signed Swift/AppKit cockpit (zero Electron), 4 concurrent Mac Pods, Agent Swarm (Legion), Computer Use, Sparkle updates | [Explore Native Mac](https://meowacc.com/code) |
+| **Small Studio** | `MA-001` | Product & engineering teams | **$39/mo** annual (`15` seats flat) | Native Mac for every seat (`$2.60/seat` at capacity), 6 Mac windows, Swarm Radar, Org Cost Analyzer, SHA-256 GL packets | [Compare Plans](https://meowacc.com/pricing) |
+| **Enterprise** | `MA-001` | Larger orgs & FinOps | **$249/mo** annual (`250` seats flat) | Up to 250 seats (`$1.00/seat` at capacity), 32 concurrent Mac workspaces, Full Access + Critical Review & Finance auditor seats | [Compare Plans](https://meowacc.com/pricing) |
+
+Explore live AI model tokenomics, CreditWatch provider ratings, and studio releases at **[meowacc.com](https://meowacc.com)**.
 
 ---
 

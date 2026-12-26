@@ -74,8 +74,8 @@ export const SETTINGS_TABS: SettingsTab[] = [
 	{
 		id: "about",
 		name: "About",
-		tooltipText: "About LUMI",
-		headerText: "About",
+		tooltipText: "About MEOWACC & Native Upgrade",
+		headerText: "About MEOWACC",
 		icon: Info,
 	},
 	// Only show in dev mode
@@ -163,10 +163,10 @@ const SETTINGS_QUICK_JUMP_INDEX: QuickJumpEntry[] = [
 	},
 	{
 		id: "about-lumi",
-		label: "Version, documentation & links",
+		label: "About MEOWACC, Native Mac upgrade & pricing",
 		tabId: "about",
 		tabName: "About",
-		keywords: "about version docs github community support",
+		keywords: "about version meowacc native macos upgrade pricing studio enterprise releases providers creditwatch links",
 	},
 ]
 

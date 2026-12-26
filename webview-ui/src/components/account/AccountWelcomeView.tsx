@@ -6,6 +6,7 @@ import { Check, Copy, ExternalLink, Eye, EyeOff } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { safeParseRuntimeJson } from "@/components/sovereign/types"
 import { useMountedRef } from "@/components/sovereign/useMountedRef"
+import { MEOWACC_URLS } from "@/constants"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { RuntimeServiceClient, UiServiceClient } from "@/services/grpc-client"
 import { copyToClipboard } from "@/utils/clipboard"
@@ -340,6 +341,14 @@ export const AccountWelcomeView = () => {
 				onClick={() => window.dispatchEvent(new CustomEvent("meowacc:open-onboarding"))}>
 				Open Sovereign Onboarding Wizard
 			</VSCodeButton>
+
+			<button
+				className="inline-flex items-center justify-center gap-1 text-[11px] text-link hover:underline bg-transparent border-0 p-0 cursor-pointer"
+				onClick={() => void handleOpenUrl(MEOWACC_URLS.PRICING)}
+				type="button">
+				Compare Classic ($0) &amp; Native Mac ($8/mo) on meowacc.com
+				<ExternalLink aria-hidden className="size-3" />
+			</button>
 
 			<p className="text-(--vscode-descriptionForeground) text-xs text-center m-0">
 				By continuing, you agree to the <VSCodeLink href="https://meowacc.com/terms">Terms of Service</VSCodeLink> and{" "}
