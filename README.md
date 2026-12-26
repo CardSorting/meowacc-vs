@@ -182,9 +182,7 @@ Every commit from repository genesis (`4505a6c`) through the latest voice-captur
 
 ## 🖼️ Visual Architecture Plates
 
-![Plate 1 — MEOWACC-VS 5-Zone & Dual-Bus Architecture](docs/visuals/01_meowacc_5zone_architecture_v1.0.0.svg)
-
-*Plate 1: 5-zone Joyzoning boundary separating `UI`, `CORE`, `DOMAIN`, `INFRASTRUCTURE`, and `PLUMBING` across `198` typed RPCs and `391` verified tests.*
+- **[Plate 1 — MEOWACC-VS 5-Zone & Dual-Bus Architecture](docs/visuals/01_meowacc_5zone_architecture_v1.0.0.svg)** — 5-zone Joyzoning boundary separating `UI`, `CORE`, `DOMAIN`, `INFRASTRUCTURE`, and `PLUMBING` across `198` typed RPCs and `391` verified tests.
 
 See [`docs/visuals/VISUAL_GUIDE.md`](docs/visuals/VISUAL_GUIDE.md) for all versioned architecture, git-evolution, and voice-resilience plates.
 

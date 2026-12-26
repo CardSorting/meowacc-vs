@@ -4,6 +4,13 @@
 	"publisher": "meowacc",
 	"description": "MEOWACC-VS Classic (MA-002): Free VS Code extension powered by HEAV3NS-MICRO, LUMI sidebar & 0% BYOK markup — companion to MEOWACC Native Mac (meowacc.com).",
 	"homepage": "https://meowacc.com",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/CardSorting/meowacc-vs.git"
+	},
+	"bugs": {
+		"url": "https://github.com/CardSorting/meowacc-vs/issues"
+	},
 	"version": "0.1.10",
 	"private": true,
 	"license": "Apache-2.0",

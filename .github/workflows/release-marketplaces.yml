@@ -1,0 +1,349 @@
+# [LAYER: UI]
+name: Release Marketplaces (Open VSX & VS Code)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      publish_vscode:
+        description: "Publish VSIXs to Visual Studio Code Marketplace (requires VSCE_PAT secret)"
+        required: true
+        type: boolean
+        default: true
+      publish_openvsx:
+        description: "Publish VSIXs to Open VSX Registry (requires OVSX_PAT secret or OIDC)"
+        required: true
+        type: boolean
+        default: true
+      use_ovsx_oidc:
+        description: "Use GitHub OIDC trusted publishing for Open VSX instead of OVSX_PAT"
+        required: true
+        type: boolean
+        default: false
+      pre_release:
+        description: "Mark packages as pre-release on marketplaces"
+        required: true
+        type: boolean
+        default: false
+      create_github_release:
+        description: "Create/upload VSIX assets to a GitHub Release (always enabled on v* tags)"
+        required: true
+        type: boolean
+        default: false
+      heav3ns_micro_ref:
+        description: "Git ref of CardSorting/HEAV3NS-MICRO to compile into bin/heav3ns-micro"
+        required: true
+        type: string
+        default: "main"
+      allow_missing_runtime:
+        description: "Allow packaging VSIX without bin/heav3ns-micro on manual dry-run if HEAV3NS_MICRO_TOKEN is absent"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-marketplaces-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Build, Tests & Docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix webview-ui ci
+      - name: Build and run tests + docs checks
+        run: |
+          npm run build:all
+          npm test
+          npm run test:webview
+          npm run docs:check
+          npm run docs:roll:check
+
+  package:
+    name: Package ${{ matrix.vsix_target }}
+    needs: verify
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - vsix_target: darwin-arm64
+            runner: macos-latest
+            rust_target: aarch64-apple-darwin
+            binary_name: heav3ns-micro
+            cross_linux: false
+          - vsix_target: darwin-x64
+            runner: macos-latest
+            rust_target: x86_64-apple-darwin
+            binary_name: heav3ns-micro
+            cross_linux: false
+          - vsix_target: linux-x64
+            runner: ubuntu-latest
+            rust_target: x86_64-unknown-linux-gnu
+            binary_name: heav3ns-micro
+            cross_linux: false
+          - vsix_target: linux-arm64
+            runner: ubuntu-latest
+            rust_target: aarch64-unknown-linux-gnu
+            binary_name: heav3ns-micro
+            cross_linux: true
+          - vsix_target: win32-x64
+            runner: windows-latest
+            rust_target: x86_64-pc-windows-msvc
+            binary_name: heav3ns-micro.exe
+            cross_linux: false
+          - vsix_target: win32-arm64
+            runner: windows-latest
+            rust_target: aarch64-pc-windows-msvc
+            binary_name: heav3ns-micro.exe
+            cross_linux: false
+
+    steps:
+      - name: Checkout MEOWACC-VS
+        uses: actions/checkout@v4
+
+      - name: Install protoc (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+          if [ "${{ matrix.cross_linux }}" = "true" ]; then
+            sudo apt-get install -y gcc-aarch64-linux-gnu
+          fi
+
+      - name: Install protoc (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if ! command -v protoc >/dev/null 2>&1; then
+            brew install protobuf
+          fi
+
+      - name: Install protoc (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command protoc -ErrorAction SilentlyContinue)) {
+            choco install protoc -y
+            $chocoBin = "$env:ProgramData\chocolatey\bin"
+            if (Test-Path $chocoBin) {
+              "$chocoBin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            }
+          }
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        shell: bash
+        run: |
+          npm ci
+          npm --prefix webview-ui ci
+
+      - name: Build extension & webview
+        shell: bash
+        run: npm run build:prod
+
+      - name: Checkout HEAV3NS-MICRO runtime source
+        id: checkout_runtime
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: CardSorting/HEAV3NS-MICRO
+          ref: ${{ inputs.heav3ns_micro_ref || 'main' }}
+          path: .heav3ns-micro
+          token: ${{ secrets.HEAV3NS_MICRO_TOKEN || github.token }}
+
+      - name: Setup Rust toolchain
+        if: steps.checkout_runtime.outcome == 'success'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Build heav3ns-micro (${{ matrix.rust_target }})
+        if: steps.checkout_runtime.outcome == 'success'
+        shell: bash
+        env:
+          CARGO_TARGET_AARCH64_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+        run: |
+          cargo build --release --manifest-path .heav3ns-micro/Cargo.toml --target "${{ matrix.rust_target }}"
+          mkdir -p bin
+          cp ".heav3ns-micro/target/${{ matrix.rust_target }}/release/${{ matrix.binary_name }}" "bin/${{ matrix.binary_name }}"
+          if [ "${{ runner.os }}" != "Windows" ]; then
+            chmod +x "bin/${{ matrix.binary_name }}"
+          fi
+
+      - name: Validate bundled runtime binary policy
+        shell: bash
+        run: |
+          if [ -f "bin/${{ matrix.binary_name }}" ]; then
+            echo "Bundled bin/${{ matrix.binary_name }} for ${{ matrix.vsix_target }}."
+            ls -lh "bin/${{ matrix.binary_name }}"
+          else
+            if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.allow_missing_runtime }}" != "true" ]; then
+              echo "::error::Missing bin/${{ matrix.binary_name }} for ${{ matrix.vsix_target }}. Configure HEAV3NS_MICRO_TOKEN secret with read access to CardSorting/HEAV3NS-MICRO."
+              exit 1
+            fi
+            echo "::warning::HEAV3NS-MICRO checkout was skipped (add HEAV3NS_MICRO_TOKEN secret to bundle bin/${{ matrix.binary_name }}). Continuing manual dry-run packaging."
+          fi
+
+      - name: Package target VSIX (${{ matrix.vsix_target }})
+        shell: bash
+        run: |
+          mkdir -p dist-vsix
+          EXTRA_FLAGS=""
+          if [ "${{ inputs.pre_release }}" = "true" ]; then
+            EXTRA_FLAGS="--pre-release"
+          fi
+          npx --yes @vscode/vsce package \
+            --no-dependencies \
+            --target "${{ matrix.vsix_target }}" \
+            ${EXTRA_FLAGS} \
+            --out "dist-vsix/meowacc-vs-${{ matrix.vsix_target }}.vsix"
+
+      - name: Verify VSIX archive contents
+        shell: bash
+        run: |
+          VSIX="dist-vsix/meowacc-vs-${{ matrix.vsix_target }}.vsix"
+          node -e '
+            const fs = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+            const vsix = process.argv[1];
+            if (!fs.existsSync(vsix)) throw new Error("Missing VSIX: " + vsix);
+            const stat = fs.statSync(vsix);
+            if (stat.size < 100000) throw new Error("VSIX unexpectedly small: " + stat.size);
+            console.log("Verified VSIX:", vsix, "(" + stat.size + " bytes)");
+          ' "$VSIX"
+
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: meowacc-vs-${{ matrix.vsix_target }}
+          path: dist-vsix/meowacc-vs-${{ matrix.vsix_target }}.vsix
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish to GitHub Release, VS Code & Open VSX
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Download all platform VSIXs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: meowacc-vs-*
+          path: dist-vsix
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd dist-vsix
+          ls -lh *.vsix
+          sha256sum *.vsix > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release (on v* tag or manual opt-in)
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.create_github_release == true
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist-vsix/*.vsix
+            dist-vsix/SHA256SUMS.txt
+          prerelease: ${{ inputs.pre_release == true }}
+          generate_release_notes: true
+
+      - name: Publish to Visual Studio Code Marketplace
+        if: github.event_name == 'push' || inputs.publish_vscode == true
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            if [ "${{ github.event_name }}" = "push" ]; then
+              echo "::error::VSCE_PAT secret is required to publish to the VS Code Marketplace."
+              exit 1
+            fi
+            echo "::warning::VSCE_PAT secret is not set; skipping VS Code Marketplace publish."
+            exit 0
+          fi
+          EXTRA_FLAGS=""
+          if [ "${{ inputs.pre_release }}" = "true" ]; then
+            EXTRA_FLAGS="--pre-release"
+          fi
+          for vsix in dist-vsix/*.vsix; do
+            echo "Publishing $vsix to VS Code Marketplace..."
+            npx --yes @vscode/vsce publish --packagePath "$vsix" --skip-duplicate ${EXTRA_FLAGS} -p "$VSCE_PAT"
+          done
+
+      - name: Publish to Open VSX Registry
+        if: github.event_name == 'push' || inputs.publish_openvsx == true
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          EXTRA_FLAGS=""
+          if [ "${{ inputs.pre_release }}" = "true" ]; then
+            EXTRA_FLAGS="--pre-release"
+          fi
+          if [ -n "$OVSX_PAT" ]; then
+            for vsix in dist-vsix/*.vsix; do
+              echo "Publishing $vsix to Open VSX..."
+              npx --yes ovsx@latest publish "$vsix" --skip-duplicate ${EXTRA_FLAGS} -p "$OVSX_PAT"
+            done
+          elif [ "${{ inputs.use_ovsx_oidc }}" = "true" ]; then
+            for vsix in dist-vsix/*.vsix; do
+              echo "Publishing $vsix to Open VSX via OIDC trusted publishing..."
+              npx --yes ovsx@latest publish "$vsix" --skip-duplicate --trusted-publishing ${EXTRA_FLAGS}
+            done
+          else
+            if [ "${{ github.event_name }}" = "push" ]; then
+              echo "::error::OVSX_PAT secret (or OIDC trusted publishing) is required to publish to Open VSX."
+              exit 1
+            fi
+            echo "::warning::OVSX_PAT secret is not set; skipping Open VSX publish."
+          fi
+
+      - name: Write Marketplace Release Summary
+        if: always()
+        env:
+          HAS_VSCE_PAT: ${{ secrets.VSCE_PAT != '' }}
+          HAS_OVSX_PAT: ${{ secrets.OVSX_PAT != '' }}
+          HAS_RUNTIME_TOKEN: ${{ secrets.HEAV3NS_MICRO_TOKEN != '' }}
+        run: |
+          {
+            echo "## MEOWACC-VS Marketplace Build Summary"
+            echo ""
+            echo "| Artifact | Size |"
+            echo "| :--- | :--- |"
+            for f in dist-vsix/*.vsix; do
+              [ -f "$f" ] || continue
+              echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |"
+            done
+            echo ""
+            echo "### Secret Readiness"
+            echo "- \`VSCE_PAT\` (VS Code Marketplace): ${HAS_VSCE_PAT}"
+            echo "- \`OVSX_PAT\` (Open VSX Registry): ${HAS_OVSX_PAT}"
+            echo "- \`HEAV3NS_MICRO_TOKEN\` (Private runtime checkout): ${HAS_RUNTIME_TOKEN}"
+          } >> "$GITHUB_STEP_SUMMARY"

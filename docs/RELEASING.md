@@ -1,7 +1,7 @@
 <!-- [LAYER: UI] -->
 # Releasing
 
-This checklist applies to **MEOWACC-VS** source and VSIX extension releases.
+This checklist applies to **MEOWACC-VS** source and multi-platform VSIX extension releases (VS Code Marketplace & Open VSX Registry).
 
 ## Prepare
 
@@ -20,8 +20,11 @@ This checklist applies to **MEOWACC-VS** source and VSIX extension releases.
    npm run docs:check
    npm run docs:roll:check
    ```
-6. Package the lean VSIX (`vsce package --no-dependencies --allow-missing-repository` via `npm run package`) and inspect the VSIX contents to verify `dist/extension.js`, `webview-ui/build/**`, `package.json`, `README.md`, and `LICENSE` are included while `**/*.test.*` and `dist/*.map` are excluded.
+6. Package the lean VSIX (`vsce package --no-dependencies --target <target>` or `npm run package`) and inspect the VSIX contents to verify `dist/extension.js`, `webview-ui/build/**`, `package.json`, `README.md`, and `LICENSE` are included while `**/*.test.*` and `dist/*.map` are excluded.
 
-## Publish
+## Automated Multi-Platform Marketplace Publish
 
-Tag the reviewed commit using the repository's `v<MAJOR>.<MINOR>.<PATCH>` convention after maintainer approval, publish release notes from `docs/changelog/`, and record verification evidence.
+[`.github/workflows/release-marketplaces.yml`](../.github/workflows/release-marketplaces.yml) builds and publishes 6 platform-specific VSIXs (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, `win32-x64`, `win32-arm64`):
+
+- **Tag release**: Push a `v<MAJOR>.<MINOR>.<PATCH>` tag to run verification, compile `heav3ns-micro(.exe)` per target, attach VSIXs + `SHA256SUMS.txt` to a GitHub Release, and publish to both VS Code Marketplace (`VSCE_PAT`) and Open VSX (`OVSX_PAT`).
+- **Manual trigger**: Run `gh workflow run release-marketplaces.yml` (or trigger from GitHub Actions UI) with optional flags for pre-release, dry-run packaging, or selective marketplace publishing.
