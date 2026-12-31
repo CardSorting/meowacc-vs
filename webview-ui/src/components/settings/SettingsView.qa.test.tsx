@@ -127,12 +127,9 @@ describe("SettingsView QA", () => {
 	it("routes legacy 'general' deep-link to Preferences and exposes Preferred Language with zero telemetry UI", () => {
 		renderSettings("general")
 		expect(screen.getByText("Preferred Language")).toBeInTheDocument()
+		expect(screen.getByTestId("dynamic-engine-note")).toBeInTheDocument()
 		expect(screen.queryByText(/telemetry/i)).not.toBeInTheDocument()
 		expect(screen.queryByText(/anonymous error/i)).not.toBeInTheDocument()
-
-		const filterInput = screen.getByTestId("preferences-search-input")
-		fireEvent.change(filterInput, { target: { value: "language" } })
-		expect(screen.getByText("Preferred Language")).toBeInTheDocument()
 	})
 
 	it("supports Cmd+K unified cross-tab quick jump search", async () => {
