@@ -1,9 +1,15 @@
 {
 	"name": "meowacc-vs",
-	"displayName": "MEOWACC VS",
+	"displayName": "MEOW/ACC",
 	"publisher": "meowacc",
-	"description": "MEOWACC-VS (MA-002): Open Access VS Code extension powered by HEAV3NS-MICRO, LUMI sidebar, live MEOW/ACC sync & 0% BYOK markup — full feature parity with MEOWACC Native (meowacc.com).",
+	"description": "Open Access autonomous coding agent for VS Code powered by the HEAV3NS-MICRO Rust engine — xAI Grok OAuth, ChatGPT Codex, Claude Code, OpenRouter & Cloudflare Workers AI with 0% BYOK markup.",
+	"icon": "assets/icon.png",
+	"galleryBanner": {
+		"color": "#0b1021",
+		"theme": "dark"
+	},
 	"homepage": "https://meowacc.com",
+	"qna": "https://meowacc.com/connect",
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/CardSorting/meowacc-vs.git"
@@ -11,7 +17,7 @@
 	"bugs": {
 		"url": "https://github.com/CardSorting/meowacc-vs/issues"
 	},
-	"version": "0.1.10",
+	"version": "0.1.12",
 	"private": true,
 	"license": "Apache-2.0",
 	"engines": {
@@ -20,7 +26,23 @@
 	},
 	"categories": [
 		"AI",
+		"Chat",
+		"Programming Languages",
 		"Other"
+	],
+	"keywords": [
+		"ai",
+		"coding-agent",
+		"grok",
+		"xai",
+		"codex",
+		"claude",
+		"openrouter",
+		"cloudflare",
+		"mcp",
+		"rust",
+		"autonomous",
+		"meowacc"
 	],
 	"activationEvents": [],
 	"main": "./dist/extension.js",

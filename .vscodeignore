@@ -3,6 +3,8 @@
 !webview-ui/build/**
 !bin/heav3ns-micro
 !bin/heav3ns-micro.exe
+!assets/icon.png
+!assets/banner.png
 !package.json
 !README.md
 !LICENSE

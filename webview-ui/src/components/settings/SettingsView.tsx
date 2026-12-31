@@ -5,7 +5,6 @@ import { ResetStateRequest } from "@shared/proto/dietcode/state"
 import {
 	CheckCheck,
 	FlaskConical,
-	Info,
 	type LucideIcon,
 	Search,
 	SlidersHorizontal,
@@ -22,7 +21,6 @@ import { StateServiceClient } from "@/services/grpc-client"
 import { Tab, TabContent, TabList, TabTrigger } from "../common/Tab"
 import ViewHeader from "../common/ViewHeader"
 import SectionHeader from "./SectionHeader"
-import AboutSection from "./sections/AboutSection"
 import ApiConfigurationSection from "./sections/ApiConfigurationSection"
 import BrowserSettingsSection from "./sections/BrowserSettingsSection"
 import DebugSection from "./sections/DebugSection"
@@ -32,7 +30,7 @@ import TerminalSettingsSection from "./sections/TerminalSettingsSection"
 const IS_DEV = process.env.IS_DEV
 
 // Tab definitions
-type SettingsTabID = "api-config" | "features" | "browser" | "terminal" | "about" | "debug"
+type SettingsTabID = "api-config" | "features" | "browser" | "terminal" | "debug"
 interface SettingsTab {
 	id: SettingsTabID
 	name: string
@@ -70,13 +68,6 @@ export const SETTINGS_TABS: SettingsTab[] = [
 		tooltipText: "Terminal Settings",
 		headerText: "Terminal Settings",
 		icon: SquareTerminal,
-	},
-	{
-		id: "about",
-		name: "About",
-		tooltipText: "About MEOWACC & Native Upgrade",
-		headerText: "About MEOWACC",
-		icon: Info,
 	},
 	// Only show in dev mode
 	{
@@ -161,13 +152,6 @@ const SETTINGS_QUICK_JUMP_INDEX: QuickJumpEntry[] = [
 		elementId: "terminal-settings-section",
 		keywords: "terminal shell integration timeout profile reuse output line limit zsh bash powershell",
 	},
-	{
-		id: "about-lumi",
-		label: "About MEOWACC, Native Mac upgrade & pricing",
-		tabId: "about",
-		tabName: "About",
-		keywords: "about version meowacc native macos upgrade pricing studio enterprise releases providers creditwatch links",
-	},
 ]
 
 type SettingsViewProps = {
@@ -198,13 +182,12 @@ const SettingsView = ({ onDone, targetSection }: SettingsViewProps) => {
 			features: FeatureSettingsSection,
 			browser: BrowserSettingsSection,
 			terminal: TerminalSettingsSection,
-			about: AboutSection,
 			debug: DebugSection,
 		}),
 		[],
 	)
 
-	const { version, environment } = useExtensionState()
+	const { environment } = useExtensionState()
 
 	const SECTION_ELEMENT_TO_TAB_MAP: Record<string, SettingsTabID> = useMemo(
 		() => ({
@@ -457,12 +440,10 @@ const SettingsView = ({ onDone, targetSection }: SettingsViewProps) => {
 		const props: any = { renderSectionHeader }
 		if (activeTab === "debug") {
 			props.onResetState = handleResetState
-		} else if (activeTab === "about") {
-			props.version = version
 		}
 
 		return <Component {...props} />
-	}, [activeTab, handleResetState, version, TAB_CONTENT_MAP])
+	}, [activeTab, handleResetState, TAB_CONTENT_MAP])
 
 	return (
 		<Tab>
