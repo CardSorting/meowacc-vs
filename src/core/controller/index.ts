@@ -28,7 +28,7 @@ import {
 	ShowWebviewEvent,
 } from "@shared/proto/dietcode/ui"
 import type { IStorageContext } from "@domain/interfaces/index"
-import { applyMeowAccSummaryToController } from "./meowaccSync"
+import { applyMeowAccSummaryToController, dispatchCompletedRunTelemetry, hydrateControllerMeowAccSession } from "./meowaccSync"
 import {
 	DEFAULT_FALLBACK_MODELS,
 	mapRuntimeCatalogToOpenRouterModels,
@@ -267,6 +267,7 @@ export class Controller implements IController {
 	): Promise<NormalizedMeowAccStatus> {
 		return applyMeowAccSummaryToController(
 			{
+				controller: this,
 				storage: this.storage,
 				meowaccSession: this.meowaccSession,
 				getRuntime: () => this._runtime,
@@ -283,6 +284,10 @@ export class Controller implements IController {
 			summary,
 			options?.expectedEpoch,
 		)
+	}
+
+	public async hydrateMeowAccSession(): Promise<NormalizedMeowAccStatus> {
+		return hydrateControllerMeowAccSession(this)
 	}
 
 	public async appendInfoMessage(text: string): Promise<void> {
@@ -706,6 +711,7 @@ export class Controller implements IController {
 				broadcastState: () => this.broadcastState(),
 				postPartialMessage: (msg) => this.postPartialMessage(msg),
 				broadcastRuntimeEvent: (ev) => this.runtimeEventsSubscriptions.broadcast(ev),
+				onRunCompleted: (run) => dispatchCompletedRunTelemetry(this, run, this.currentTaskItem?.id),
 			},
 			event,
 		)

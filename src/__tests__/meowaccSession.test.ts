@@ -1,6 +1,13 @@
 // [LAYER: UI]
 import {
+	getUserOrganizations,
+	setUserOrganization,
+	subscribeToAuthStatusUpdate,
+} from "@core/controller/account/index"
+import { getCreditWatch, getHarnessTrends, getMeowAccSummary } from "@core/controller/runtime/index"
+import {
 	cancelMeowAccDeviceFlow,
+	getExecutionTelemetry,
 	signInMeowAcc,
 	signOutMeowAcc,
 	startMeowAccDeviceFlow,
@@ -14,12 +21,24 @@ import {
 	nextAllowedPosture,
 	normalizeMeowAccSummary,
 } from "@core/runtime/meowaccSession"
+import {
+	buildZeroPiiTelemetryEvent,
+	enqueueRunTelemetryEvent,
+	flushTelemetryOutbox,
+	getTelemetrySyncStats,
+} from "@core/runtime/meowaccTelemetrySync"
+import {
+	getMeowAccTransport,
+	type IMeowAccTransportClient,
+	registerMeowAccTransport,
+} from "@domain/interfaces/index"
 import type { IHeav3nsRuntimeClient, RuntimePushEvent } from "@domain/runtime-types"
 import { RuntimeServiceClient } from "@generated/client/rpc-client"
-import { EmptyRequest, StringRequest } from "@shared/proto/dietcode/common"
+import { type AuthState, UserOrganizationUpdateRequest } from "@shared/proto/dietcode/account"
+import { BooleanRequest, EmptyRequest, StringRequest } from "@shared/proto/dietcode/common"
 import { MeowAccDeviceStartRequest, MeowAccSignInRequest } from "@shared/proto/dietcode/runtime"
 import { createTestRpcHarness, type TestRpcHarness } from "@testing/harness"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 class MockMeowAccRuntime implements IHeav3nsRuntimeClient {
 	public calls: Array<{ method: string; params: Record<string, unknown> }> = []
@@ -27,6 +46,7 @@ class MockMeowAccRuntime implements IHeav3nsRuntimeClient {
 	public syncShouldFail = false
 	public signedIn = false
 	public activeTier = "solo"
+	public seatRole = "member"
 	private readonly listeners = new Set<(event: RuntimePushEvent) => void>()
 	public running = true
 
@@ -61,12 +81,14 @@ class MockMeowAccRuntime implements IHeav3nsRuntimeClient {
 				legalAccepted: Boolean(params.acceptTerms && params.acceptPrivacy && params.acceptTelemetry),
 				telemetryOptIn: Boolean(params.acceptTelemetry),
 				accountId: "acc_1",
+				email: params.email ?? "pilot@meowacc.dev",
 				displayName: params.displayName ?? "Pilot",
 				orgId: "org_solo",
 				orgName: params.workspaceName ?? "Solo Desk",
 				planTier: this.activeTier,
-				seatRole: "member",
+				seatRole: this.seatRole,
 				seatStatus: "active",
+				clientInstallHash: "inst_rt_1",
 				workspaces: [{ orgId: "org_solo", name: "Solo Desk", tier: this.activeTier, active: true }],
 			} as T
 		}
@@ -88,6 +110,7 @@ class MockMeowAccRuntime implements IHeav3nsRuntimeClient {
 				planTier: params.sync ? "studio" : this.activeTier,
 				seatRole: "owner",
 				seatStatus: "active",
+				clientInstallHash: "inst_rt_1",
 				workspaces: [
 					{ orgId: "org_studio", name: "Studio Prime", tier: "studio", active: true },
 					{ orgId: "org_ent", name: "Enterprise Core", tier: "enterprise", active: false },
@@ -106,6 +129,7 @@ class MockMeowAccRuntime implements IHeav3nsRuntimeClient {
 				planTier: "enterprise",
 				seatRole: "owner",
 				seatStatus: "active",
+				clientInstallHash: "inst_rt_2",
 				workspaces: [
 					{ orgId: "org_studio", name: "Studio Prime", tier: "studio", active: false },
 					{ orgId: "org_ent", name: "Enterprise Core", tier: "enterprise", active: true },
@@ -140,44 +164,61 @@ class MockMeowAccRuntime implements IHeav3nsRuntimeClient {
 	}
 }
 
-describe("MeowAccSession Permissions & Normalization", () => {
-	it("derives canonical tier/role permission matrix with advisory-only capBreached", () => {
+describe("MeowAccSession Open Access Permissions & Normalization", () => {
+	it("grants full Open Access capabilities regardless of legacy tier name, while keeping Finance read-only", () => {
 		const solo = deriveMeowAccPermissions("solo", "member", true)
-		expect(solo.tier).toBe("solo")
-		expect(solo.seatLimit).toBe(1)
-		expect(solo.agentSwarmEnabled).toBe(false)
-		expect(allowsPosture(solo, "full_access")).toBe(false)
-		expect(clampPosture(solo, "full_access")).toBe("accept_edits")
-		expect(nextAllowedPosture(solo, "plan")).toBe("ask")
+		expect(solo.tierLabel).toBe("Open Access")
+		expect(solo.seatLimit).toBe(250)
+		expect(solo.maxConcurrentWorkspaces).toBe(32)
+		expect(solo.agentSwarmEnabled).toBe(true)
+		expect(solo.criticalReviewEnabled).toBe(true)
+		expect(solo.studioProjectsEnabled).toBe(true)
+		expect(solo.studioBotsEnabled).toBe(true)
+		expect(solo.overlayEnabled).toBe(true)
+		expect(allowsPosture(solo, "full_access")).toBe(true)
+		expect(clampPosture(solo, "full_access")).toBe("full_access")
+		expect(nextAllowedPosture(solo, "plan")).toBe("auto_review")
 
 		const studio = deriveMeowAccPermissions("studio", "lead", false)
+		expect(studio.tierLabel).toBe("Open Access")
 		expect(studio.agentSwarmEnabled).toBe(true)
-		expect(studio.criticalReviewEnabled).toBe(false)
-		expect(allowsPosture(studio, "auto_review")).toBe(true)
-
-		const ent = deriveMeowAccPermissions("enterprise", "owner", true)
-		expect(ent.criticalReviewEnabled).toBe(true)
-		expect(allowsPosture(ent, "full_access")).toBe(true)
+		expect(studio.criticalReviewEnabled).toBe(true)
+		expect(allowsPosture(studio, "full_access")).toBe(true)
 
 		const finance = deriveMeowAccPermissions("enterprise", "finance", false)
 		expect(finance.allowedPostures).toEqual(["plan", "ask"])
 		expect(finance.agentSwarmEnabled).toBe(false)
+		expect(finance.studioProjectsEnabled).toBe(false)
 		expect(clampPosture(finance, "accept_edits")).toBe("ask")
 	})
 
-	it("normalizes Rust camelCase workspaces[].name and operational unlock state", () => {
+	it("normalizes Rust payloads into Open Access without downgrading non-Finance users to legacy caps", () => {
 		const active = normalizeMeowAccSummary({
 			authenticated: true,
 			legalAccepted: true,
-			planTier: "studio",
+			planTier: "solo",
 			seatRole: "owner",
 			seatStatus: "active",
 			orgId: "org_1",
-			workspaces: [{ orgId: "org_1", name: "Alpha Studio", tier: "studio", active: true }],
+			native_permissions: {
+				tier: "solo",
+				tier_label: "Solo Maker",
+				seat_limit: 1,
+				max_concurrent_workspaces: 2,
+				allowed_postures: ["plan", "ask", "accept_edits"],
+				agent_swarm_enabled: false,
+			},
+			workspaces: [{ orgId: "org_1", name: "Alpha Studio", tier: "solo", active: true }],
 		})
 		expect(active.isOperationalAccessUnlocked).toBe(true)
+		expect(active.nativeDesktopEntitled).toBe(true)
+		expect(active.tierSubscribed).toBe(true)
 		expect(active.workspaces[0]?.name).toBe("Alpha Studio")
-		expect(active.permissionsSummaryLine).toContain("Small Studio")
+		expect(active.workspaces[0]?.seatLimit).toBe(250)
+		expect(active.effectivePermissions.tierLabel).toBe("Open Access")
+		expect(active.effectivePermissions.agentSwarmEnabled).toBe(true)
+		expect(allowsPosture(active.effectivePermissions, "full_access")).toBe(true)
+		expect(active.permissionsSummaryLine).toContain("Open Access")
 
 		const suspended = normalizeMeowAccSummary({
 			authenticated: true,
@@ -188,10 +229,12 @@ describe("MeowAccSession Permissions & Normalization", () => {
 	})
 })
 
-describe("MEOW/ACC Auth & Device-Code Flow Controller Integration", () => {
+describe("MEOW/ACC Auth, MCP Registration, Telemetry Outbox & Offline Direct Transport Sync", () => {
 	let harness: TestRpcHarness | undefined
+	const originalTransport = getMeowAccTransport()
 
 	afterEach(async () => {
+		registerMeowAccTransport(originalTransport)
 		if (harness) {
 			await harness.dispose()
 			harness = undefined
@@ -238,7 +281,7 @@ describe("MEOW/ACC Auth & Device-Code Flow Controller Integration", () => {
 		unsub()
 	})
 
-	it("normalizes register->signup, enforces tier posture clamp, syncs entitlement, switches workspace, and signs out", async () => {
+	it("preserves full_access on Open Access sign-in, clamps Finance role, syncs MCP entry, switches workspace, and signs out", async () => {
 		const rt = new MockMeowAccRuntime()
 		harness = createTestRpcHarness({ runtime: rt })
 		const { controller } = harness
@@ -252,7 +295,6 @@ describe("MEOW/ACC Auth & Device-Code Flow Controller Integration", () => {
 				password: "pw",
 				displayName: "Solo Dev",
 				workspaceName: "Solo Desk",
-				tier: "solo",
 				acceptTerms: true,
 				acceptPrivacy: true,
 				acceptTelemetry: true,
@@ -261,9 +303,12 @@ describe("MEOW/ACC Auth & Device-Code Flow Controller Integration", () => {
 		expect(signInRes.ok).toBe(true)
 		const signInCall = rt.calls.find((c) => c.method === "meowaccSignIn")
 		expect(signInCall?.params.mode).toBe("signup")
-		expect(signInCall?.params.tier).toBe("solo")
-		// Solo tier clamps full_access down to accept_edits
-		expect(controller.getActivePosture()).toBe("accept_edits")
+		// Open Access preserves full_access for non-Finance seats
+		expect(controller.getActivePosture()).toBe("full_access")
+
+		// Managed MEOW/ACC MCP server entry is automatically synced on sign-in
+		const mcpAfterSignIn = await controller.getMcpServers()
+		expect(mcpAfterSignIn.mcpServers.some((s) => s.name === "meowacc")).toBe(true)
 
 		// Transient entitlement sync failure preserves local session
 		rt.syncShouldFail = true
@@ -271,20 +316,213 @@ describe("MEOW/ACC Auth & Device-Code Flow Controller Integration", () => {
 		expect(failSync.ok).toBe(false)
 		expect(controller.meowaccSession.getStatus().authenticated).toBe(true)
 
-		// Successful entitlement sync upgrades session to studio
+		// Successful entitlement sync updates session
 		rt.syncShouldFail = false
 		const okSync = await syncMeowAccEntitlement(controller, EmptyRequest.create({}))
 		expect(okSync.ok).toBe(true)
-		expect(controller.meowaccSession.getStatus().planTier).toBe("studio")
+		expect(controller.meowaccSession.getStatus().orgId).toBe("org_studio")
 
-		// Switch workspace to enterprise
+		// Switch workspace
 		const swRes = await switchMeowAccWorkspace(controller, StringRequest.create({ value: "org_ent" }))
 		expect(swRes.ok).toBe(true)
-		expect(controller.meowaccSession.getStatus().planTier).toBe("enterprise")
+		expect(controller.meowaccSession.getStatus().orgId).toBe("org_ent")
 
-		// Sign out clears session
+		// Finance auditor seat clamps full_access down to ask
+		rt.seatRole = "finance"
+		await signInMeowAcc(
+			controller,
+			MeowAccSignInRequest.create({
+				mode: "login",
+				email: "auditor@meowacc.dev",
+				password: "pw",
+				acceptTerms: true,
+				acceptPrivacy: true,
+				acceptTelemetry: true,
+			}),
+		)
+		expect(controller.getActivePosture()).toBe("ask")
+
+		// Sign out clears session and removes managed MCP server entry
 		const outRes = await signOutMeowAcc(controller, EmptyRequest.create({}))
 		expect(outRes.ok).toBe(true)
 		expect(controller.meowaccSession.getStatus().authenticated).toBe(false)
+		const mcpAfterSignOut = await controller.getMcpServers()
+		expect(mcpAfterSignOut.mcpServers.some((s) => s.name === "meowacc")).toBe(false)
+	})
+
+	it("hydrates persisted session without runtime, serves account/runtime RPCs via direct transport, and flushes zero-PII telemetry outbox", async () => {
+		const ingestedBatches: Record<string, unknown>[][] = []
+		let shouldFailIngest = true
+		let activeOrg = "org_a"
+
+		const mockTransport: IMeowAccTransportClient = {
+			enroll: vi.fn(),
+			startDeviceFlow: vi.fn(),
+			pollDeviceFlow: vi.fn(),
+			getEntitlement: vi.fn(async () => ({
+				authenticated: true,
+				legalAccepted: true,
+				account_id: "usr_direct",
+				email: "direct@meowacc.dev",
+				display_name: "Direct Pilot",
+				org_id: activeOrg,
+				org_name: activeOrg === "org_a" ? "Workspace A" : "Workspace B",
+				plan_tier: "solo",
+				seat_id: "seat_1",
+				seat_handle: "direct",
+				seat_role: "owner",
+				seat_status: "active",
+				client_install_hash: activeOrg === "org_a" ? "inst_direct_001" : "inst_direct_002",
+				telemetry_opt_in: true,
+				workspaces: [
+					{ org_id: "org_a", name: "Workspace A", tier: "solo", active: activeOrg === "org_a" },
+					{ org_id: "org_b", name: "Workspace B", tier: "studio", active: activeOrg === "org_b" },
+				],
+			})),
+			switchWorkspace: vi.fn(async ({ orgId }) => {
+				activeOrg = orgId
+				return {
+					authenticated: true,
+					legalAccepted: true,
+					bearer_token: "meow_tok_switched",
+					account_id: "usr_direct",
+					email: "direct@meowacc.dev",
+					display_name: "Direct Pilot",
+					org_id: orgId,
+					org_name: "Workspace B",
+					plan_tier: "studio",
+					seat_id: "seat_2",
+					seat_handle: "direct",
+					seat_role: "owner",
+					seat_status: "active",
+					client_install_hash: "inst_direct_002",
+					telemetry_opt_in: true,
+					workspaces: [
+						{ org_id: "org_a", name: "Workspace A", tier: "solo", active: false },
+						{ org_id: "org_b", name: "Workspace B", tier: "studio", active: true },
+					],
+				}
+			}),
+			updateTelemetryOptIn: vi.fn(async ({ telemetryOptIn }) => ({ telemetryOptIn })),
+			logout: vi.fn(async () => undefined),
+			getCreditWatch: vi.fn(async () => ({ standing: "AAA" })),
+			getHarnessTrends: vi.fn(async () => ({ tier: "pro_desk", points: [1, 2] })),
+			getPersonalInsights: vi.fn(async () => ({
+				kpis: { total_sessions: 3, total_turns: 12, open_error_codes_count: 0 },
+			})),
+			ingestTelemetryEvents: vi.fn(async ({ events }) => {
+				if (shouldFailIngest) {
+					throw new Error("temporary network outage")
+				}
+				ingestedBatches.push(events)
+				return { accepted: events.length }
+			}),
+		}
+		registerMeowAccTransport(mockTransport)
+
+		// No heav3ns-micro runtime attached — everything runs cleanly through direct transport
+		harness = createTestRpcHarness({ runtime: null })
+		const { controller } = harness
+		await controller.storage.secrets.update("meowaccBearerToken", "meow_tok_persisted")
+		await controller.storage.globalState.update("meowaccEndpointUrl", "https://meowacc.com")
+		await controller.storage.globalState.update("telemetryOptIn", true)
+
+		// 1. Startup hydration restores live Open Access session & auth subscription
+		const hydrated = await controller.hydrateMeowAccSession()
+		expect(hydrated.authenticated).toBe(true)
+		expect(hydrated.effectivePermissions.tierLabel).toBe("Open Access")
+		expect(controller.storage.globalState.get("meowaccLastSummary")).toBeDefined()
+		expect((controller.storage.globalState.get("meowaccLastSummary") as Record<string, unknown>).bearerToken).toBeUndefined()
+
+		const authEvents: AuthState[] = []
+		await subscribeToAuthStatusUpdate(controller, EmptyRequest.create({}), async (st) => {
+			authEvents.push(st)
+		})
+		expect(authEvents[0]?.user?.uid).toBe("usr_direct")
+		expect(authEvents[0]?.user?.email).toBe("direct@meowacc.dev")
+
+		// 2. Account & runtime RPCs work seamlessly without runtime
+		const orgs = await getUserOrganizations(controller, EmptyRequest.create({}))
+		expect(orgs.organizations).toHaveLength(2)
+		await setUserOrganization(controller, UserOrganizationUpdateRequest.create({ organizationId: "org_b" }))
+		expect(controller.meowaccSession.getStatus().orgId).toBe("org_b")
+		expect(controller.storage.secrets.get("meowaccBearerToken")).toBe("meow_tok_switched")
+
+		const summaryRes = await getMeowAccSummary(controller, BooleanRequest.create({ value: false }))
+		expect(summaryRes.ok).toBe(true)
+		expect(JSON.parse(summaryRes.json).orgId).toBe("org_b")
+
+		const cwRes = await getCreditWatch(controller, StringRequest.create({ value: "" }))
+		expect(cwRes.ok).toBe(true)
+		expect(JSON.parse(cwRes.json).standing).toBe("AAA")
+
+		const trendsRes = await getHarnessTrends(controller, StringRequest.create({ value: "" }))
+		expect(trendsRes.ok).toBe(true)
+		expect(JSON.parse(trendsRes.json).tier).toBe("pro_desk")
+
+		// 3. Telemetry outbox builds strict zero-PII event, retains on transient outage, then flushes cleanly
+		const sampleEvent = buildZeroPiiTelemetryEvent({
+			run: {
+				id: "run_42",
+				state: "completed",
+				posture: "full_access",
+				startedAt: 1000,
+				finishedAt: 2500,
+				receipt: {
+					provider: "anthropic",
+					model: "claude-sonnet-4-5",
+					tokensIn: 1500,
+					tokensOut: 320,
+					cacheReads: 900,
+					costUsd: 0.0042,
+				},
+				activities: [
+					{
+						activityId: "a1",
+						phase: "tool",
+						status: "completed",
+						message: "Edit /Users/secret/path/foo.ts",
+						timestamp: 1500,
+						elapsedMs: 120,
+						metadata: { operation: "write", itemType: "edit", files: ["/Users/secret/path/foo.ts"], linesAdded: 8, linesRemoved: 2 },
+					},
+				],
+			},
+			clientInstallHash: "inst_direct_002",
+			sessionSeed: "task_1",
+		})
+		expect(sampleEvent).not.toBeNull()
+		expect(JSON.stringify(sampleEvent)).not.toContain("/Users/secret/path")
+		expect(sampleEvent?.harness).toBe("meowacc-vs")
+		expect(sampleEvent?.privacyClass).toBe("structural_only")
+
+		const queuedStats = await enqueueRunTelemetryEvent(controller.storage, {
+			run: {
+				id: "run_42",
+				state: "completed",
+				startedAt: 1000,
+				finishedAt: 2500,
+				receipt: { provider: "anthropic", model: "claude-sonnet-4-5", tokensIn: 1500, tokensOut: 320 },
+			},
+			clientInstallHash: "inst_direct_002",
+		})
+		expect(queuedStats.pendingTurns).toBe(1)
+		expect(queuedStats.lastSyncError).toContain("temporary network outage")
+
+		// Network recovers -> flush ships the queued turn and clears outbox
+		shouldFailIngest = false
+		const flushed = await flushTelemetryOutbox(controller.storage)
+		expect(flushed.pendingTurns).toBe(0)
+		expect(flushed.syncedTurns).toBe(1)
+		expect(ingestedBatches).toHaveLength(1)
+		expect(ingestedBatches[0]![0]!.clientInstallHash).toBe("inst_direct_002")
+		expect(getTelemetrySyncStats(controller.storage).syncedTurns).toBe(1)
+
+		// 4. Execution telemetry includes personalInsights & telemetrySync stats
+		const execTel = await getExecutionTelemetry(controller, EmptyRequest.create({}))
+		expect(execTel.ok).toBe(true)
+		const parsedExec = JSON.parse(execTel.json)
+		expect(parsedExec.telemetrySync.syncedTurns).toBe(1)
+		expect(parsedExec.personalInsights.kpis.total_turns).toBe(12)
 	})
 })

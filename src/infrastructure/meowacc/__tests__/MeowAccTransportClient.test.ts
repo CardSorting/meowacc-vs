@@ -142,6 +142,14 @@ describe("MeowAccTransportClient HTTP wire parity", () => {
 				}
 				return { status: 200, body: { accepted: 1, deduplicated: 0 } }
 			}
+			if (req.url === "/api/account/insights?days=30&scope=personal") {
+				return {
+					status: 200,
+					body: {
+						kpis: { total_sessions: 4, total_turns: 19, open_error_codes_count: 1 },
+					},
+				}
+			}
 			if (req.url === "/api/auth/logout") {
 				return { status: 200, body: { ok: true } }
 			}
@@ -196,6 +204,13 @@ describe("MeowAccTransportClient HTTP wire parity", () => {
 			events: [{ eventId: "ev-1", clientInstallHash: "inst_hash_001" }],
 		})
 		expect(ingest.accepted).toBe(1)
+
+		const insights = (await client.getPersonalInsights({
+			endpoint: srv.baseUrl,
+			bearerToken: "meow_tok_test_enrolled",
+			days: 30,
+		})) as { kpis?: { total_turns?: number } }
+		expect(insights.kpis?.total_turns).toBe(19)
 
 		await client.logout({ endpoint: srv.baseUrl, bearerToken: "meow_tok_test_enrolled" })
 		const logoutReq = srv.requests.find((r) => r.url === "/api/auth/logout")!

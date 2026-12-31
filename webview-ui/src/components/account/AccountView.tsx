@@ -8,6 +8,7 @@ import deepEqual from "fast-deep-equal"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useInterval } from "react-use"
 import { safeParseRuntimeJson } from "@/components/sovereign/types"
+import { MEOWACC_URLS } from "@/constants"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { type DietCodeUser, handleSignOut } from "@/context/DietCodeAuthContext"
 import { useExtensionState } from "@/context/ExtensionStateContext"
@@ -298,7 +299,7 @@ export const DietCodeAccountView = ({
 		fetchCreditBalance(dropdownValue)
 	}, 60000)
 
-	const dietcodeUrl = appBaseUrl || "https://app.dietcode.bot"
+	const dietcodeUrl = appBaseUrl || MEOWACC_URLS.HOME
 
 	// Fetch balance once on mount (stable dependencies prevent infinite fetch loops)
 	const initialDropdownIdRef = useRef(dropdownValue)
@@ -432,7 +433,7 @@ export const DietCodeAccountView = ({
 						<div className="mt-2 rounded border border-border/30 bg-accent/10 p-2 text-xs flex flex-col gap-1" data-testid="account-meowacc-summary">
 							<div className="flex items-center justify-between gap-2">
 								<span className="font-medium">
-									Tier: {(meowSummary.planTier ?? "solo").toUpperCase()} · Seat: {meowSummary.seatStatus ?? "active"}
+									Access: Open Access · Seat: {meowSummary.seatStatus ?? "active"}
 								</span>
 								<VSCodeButton
 									appearance="secondary"

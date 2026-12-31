@@ -21,8 +21,6 @@ interface OnboardingRouteMeowAccProps {
 	setMeowDisplayName: (name: string) => void
 	meowWorkspaceName: string
 	setMeowWorkspaceName: (name: string) => void
-	meowTier: string
-	setMeowTier: (tier: string) => void
 	meowEndpoint: string
 	setMeowEndpoint: (endpoint: string) => void
 	meowEndpointError: string | null
@@ -60,8 +58,6 @@ export function OnboardingRouteMeowAcc(props: OnboardingRouteMeowAccProps) {
 		setMeowDisplayName,
 		meowWorkspaceName,
 		setMeowWorkspaceName,
-		meowTier,
-		setMeowTier,
 		meowEndpoint,
 		setMeowEndpoint,
 		meowEndpointError,
@@ -103,11 +99,9 @@ export function OnboardingRouteMeowAcc(props: OnboardingRouteMeowAccProps) {
 							<span className="font-medium text-foreground truncate">
 								Signed in: {meowStatus?.displayName ?? meowStatus?.orgName ?? "MEOW/ACC"}
 							</span>
-							{meowStatus?.planTier && (
-								<span className="rounded border border-success/40 bg-background/60 px-1.5 py-0.5 text-[10px] font-medium uppercase text-foreground">
-									{meowStatus.planTier}
-								</span>
-							)}
+							<span className="rounded border border-success/40 bg-background/60 px-1.5 py-0.5 text-[10px] font-medium uppercase text-foreground">
+								{meowStatus?.effectivePermissions?.tierLabel ?? "Open Access"}
+							</span>
 						</div>
 						<div className="flex items-center gap-1 shrink-0">
 							<Button
@@ -153,7 +147,7 @@ export function OnboardingRouteMeowAcc(props: OnboardingRouteMeowAccProps) {
 								value={meowStatus.orgId ?? ""}>
 								{meowStatus.workspaces.map((ws) => (
 									<option key={ws.orgId} value={ws.orgId}>
-										{ws.name} ({ws.tier.toUpperCase()})
+										{ws.name}
 									</option>
 								))}
 							</select>
@@ -308,7 +302,7 @@ export function OnboardingRouteMeowAcc(props: OnboardingRouteMeowAccProps) {
 				</div>
 
 				{meowMode === "signup" && (
-					<div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+					<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
 						<input
 							className={inputClass}
 							data-testid="onboarding-meowacc-displayname"
@@ -325,15 +319,6 @@ export function OnboardingRouteMeowAcc(props: OnboardingRouteMeowAccProps) {
 							type="text"
 							value={meowWorkspaceName}
 						/>
-						<select
-							className={inputClass}
-							data-testid="onboarding-meowacc-tier"
-							onChange={(e) => setMeowTier(e.target.value)}
-							value={meowTier}>
-							<option value="solo">Solo Maker</option>
-							<option value="studio">Small Studio</option>
-							<option value="enterprise">Enterprise</option>
-						</select>
 					</div>
 				)}
 

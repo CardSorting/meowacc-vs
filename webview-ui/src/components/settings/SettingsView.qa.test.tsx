@@ -176,19 +176,19 @@ describe("SettingsView QA", () => {
 		expect(screen.getAllByRole("tabpanel")[1]).toHaveTextContent("Browser Settings")
 	})
 
-	it("renders About MEOWACC with Classic/Native PR positioning and routes CTAs to meowacc.com", async () => {
+	it("renders About MEOWACC with Open Access positioning and routes CTAs to meowacc.com", async () => {
 		const { UiServiceClient } = await import("@/services/grpc-client")
 		const openUrlSpy = vi.mocked(UiServiceClient.openUrl)
 		openUrlSpy.mockClear()
 
 		renderSettings("about")
-		expect(screen.getByTestId("about-classic-card")).toHaveTextContent("MEOWACC-VS Classic")
-		expect(screen.getByTestId("about-native-upsell-card")).toHaveTextContent("Step up to MEOWACC Native")
+		expect(screen.getByTestId("about-classic-card")).toHaveTextContent("Open Access")
+		expect(screen.getByTestId("about-native-upsell-card")).toHaveTextContent("Pair with MEOWACC Native")
 
 		fireEvent.click(screen.getByTestId("about-explore-native-btn"))
 		expect(openUrlSpy).toHaveBeenCalledWith(expect.objectContaining({ value: "https://meowacc.com/code" }))
 
-		fireEvent.click(screen.getByTestId("about-compare-pricing-btn"))
-		expect(openUrlSpy).toHaveBeenCalledWith(expect.objectContaining({ value: "https://meowacc.com/pricing" }))
+		fireEvent.click(screen.getByTestId("about-connect-hub-btn"))
+		expect(openUrlSpy).toHaveBeenCalledWith(expect.objectContaining({ value: "https://meowacc.com/connect" }))
 	})
 })

@@ -1,10 +1,12 @@
 /** [LAYER: CORE] */
 import { getHostProvider } from "@domain/interfaces/index"
 import {
+	fetchMeowAccEntitlementUnified,
 	persistMeowAccBinding,
 	pollMeowAccDeviceFlowUnified,
 	signOutMeowAccUnified,
 	startMeowAccDeviceFlowUnified,
+	switchMeowAccWorkspaceUnified,
 } from "@core/controller/meowaccTransportBridge"
 import type { IController } from "@core/controller/types"
 import type { RpcContext, StreamingResponseHandler } from "@domain/rpc-types"
@@ -25,7 +27,15 @@ import { RuntimeEventMessage } from "@shared/proto/dietcode/runtime"
 
 const activePollCancels = new WeakMap<IController, () => void>()
 
-function toAuthState(summary: MeowAccSummaryPayload | undefined): AuthState {
+function toAuthState(summary: {
+	authenticated?: boolean
+	accountId?: string
+	seatId?: string
+	displayName?: string
+	email?: string
+	seatHandle?: string
+	endpointUrl?: string
+} | undefined): AuthState {
 	if (!summary?.authenticated) {
 		return AuthState.create({ user: undefined })
 	}
@@ -33,7 +43,7 @@ function toAuthState(summary: MeowAccSummaryPayload | undefined): AuthState {
 		user: UserInfo.create({
 			uid: summary.accountId ?? summary.seatId ?? "meowacc",
 			displayName: summary.displayName ?? summary.seatHandle ?? "MEOWACC User",
-			email: summary.seatHandle ?? "",
+			email: summary.email ?? summary.seatHandle ?? "",
 			appBaseUrl: summary.endpointUrl ?? "",
 		}),
 	})
@@ -49,13 +59,20 @@ export async function subscribeToAuthStatusUpdate(
 	await controller.authStatusSubscriptions.subscribe(
 		responseStream,
 		async () => {
-			if (!controller.runtime?.isRunning()) {
-				return AuthState.create({ user: undefined })
+			const current = controller.meowaccSession.getStatus()
+			if (current.authenticated) {
+				return toAuthState(current)
 			}
-			const summary = await controller.runtime
-				.request<MeowAccSummaryPayload>("meowaccStatus", { sync: false })
-				.catch(() => undefined)
-			return toAuthState(summary)
+			const summary = await fetchMeowAccEntitlementUnified(controller, {
+				sync: false,
+				signal: context?.signal,
+				allowCachedFallback: true,
+			}).catch(() => undefined)
+			if (summary?.authenticated) {
+				const normalized = await controller.applyMeowAccSummary(summary)
+				return toAuthState(normalized)
+			}
+			return AuthState.create({ user: undefined })
 		},
 		{
 			registry: controller.requestRegistry,
@@ -216,15 +233,10 @@ export async function accountLogoutClicked(controller: IController, _request: Em
 }
 
 export async function getUserCredits(controller: IController, _request: EmptyRequest): Promise<UserCreditsData> {
-	const rt = await controller.ensureRuntime()
-	if (!rt) {
-		return UserCreditsData.create({
-			balance: UserCreditsBalance.create({ currentBalance: 0 }),
-			usageTransactions: [],
-			paymentTransactions: [],
-		})
-	}
-	const summary = await rt.request<MeowAccSummaryPayload>("meowaccStatus", { sync: false }).catch(() => undefined)
+	const current = controller.meowaccSession.getStatus()
+	const summary = current.authenticated
+		? current
+		: await fetchMeowAccEntitlementUnified(controller, { sync: false, allowCachedFallback: true }).catch(() => undefined)
 	const cap = summary?.monthlyBudgetCapUsd ?? 0
 	const spend = summary?.currentMonthSpendUsd ?? 0
 	const remaining = cap > 0 ? Math.max(0, cap - spend) : 0
@@ -239,10 +251,10 @@ export async function getOrganizationCredits(
 	controller: IController,
 	request: GetOrganizationCreditsRequest,
 ): Promise<OrganizationCreditsData> {
-	const rt = await controller.ensureRuntime()
-	const summary = rt
-		? await rt.request<MeowAccSummaryPayload>("meowaccStatus", { sync: false }).catch(() => undefined)
-		: undefined
+	const current = controller.meowaccSession.getStatus()
+	const summary = current.authenticated
+		? current
+		: await fetchMeowAccEntitlementUnified(controller, { sync: false, allowCachedFallback: true }).catch(() => undefined)
 	const cap = summary?.monthlyBudgetCapUsd ?? 0
 	const spend = summary?.currentMonthSpendUsd ?? 0
 	const remaining = cap > 0 ? Math.max(0, cap - spend) : 0
@@ -257,18 +269,26 @@ export async function getUserOrganizations(
 	controller: IController,
 	_request: EmptyRequest,
 ): Promise<UserOrganizationsResponse> {
-	const rt = await controller.ensureRuntime()
-	if (!rt) {
+	let status = controller.meowaccSession.getStatus()
+	if (!status.authenticated) {
+		const fetched = await fetchMeowAccEntitlementUnified(controller, {
+			sync: false,
+			allowCachedFallback: true,
+		}).catch(() => undefined)
+		if (fetched?.authenticated) {
+			status = await controller.applyMeowAccSummary(fetched)
+		}
+	}
+	if (!status.authenticated) {
 		return UserOrganizationsResponse.create({ organizations: [] })
 	}
-	const summary = await rt.request<MeowAccSummaryPayload>("meowaccStatus", { sync: false }).catch(() => undefined)
-	const organizations = (summary?.workspaces ?? []).map((ws) =>
+	const organizations = (status.workspaces ?? []).map((ws) =>
 		UserOrganization.create({
-			active: Boolean(ws.active || ws.orgId === summary?.orgId),
-			memberId: summary?.seatId ?? "",
-			name: ws.name || ws.orgName || ws.orgId,
+			active: Boolean(ws.active || ws.orgId === status.orgId),
+			memberId: status.seatId ?? "",
+			name: ws.name || ws.orgId,
 			organizationId: ws.orgId,
-			roles: ws.role ? [ws.role] : ws.tier ? [ws.tier] : ["member"],
+			roles: ws.role ? [ws.role] : ["member"],
 		}),
 	)
 	return UserOrganizationsResponse.create({ organizations })
@@ -278,11 +298,8 @@ export async function setUserOrganization(
 	controller: IController,
 	request: UserOrganizationUpdateRequest,
 ): Promise<Empty> {
-	const rt = await controller.ensureRuntime()
-	if (rt && request.organizationId) {
-		const summary = await rt
-			.request<MeowAccSummaryPayload>("meowaccSwitchOrg", { orgId: request.organizationId })
-			.catch(() => undefined)
+	if (request.organizationId) {
+		const summary = await switchMeowAccWorkspaceUnified(controller, request.organizationId).catch(() => undefined)
 		if (summary) {
 			await controller.applyMeowAccSummary(summary)
 		}

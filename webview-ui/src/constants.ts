@@ -9,13 +9,15 @@ export const LINKS = {
 export const MEOWACC_URLS = {
 	HOME: "https://meowacc.com/",
 	CODE: "https://meowacc.com/code",
-	PRICING: "https://meowacc.com/pricing",
+	CONNECT: "https://meowacc.com/connect",
+	ACCOUNT: "https://meowacc.com/account",
+	INSIGHTS: "https://meowacc.com/account/insights",
+	OPS: "https://meowacc.com/ops",
 	RELEASES: "https://meowacc.com/releases",
 	PROVIDERS: "https://meowacc.com/providers",
 	CREDITWATCH: "https://meowacc.com/creditwatch",
 	METHODOLOGY: "https://meowacc.com/methodology",
 	HARNESSES: "https://meowacc.com/harnesses",
 	PRIVACY: "https://meowacc.com/privacy",
-	NATIVE_SIGNUP: "https://meowacc.com/auth?mode=signup&plan=native&interval=annual",
-	STUDIO_SIGNUP: "https://meowacc.com/auth?mode=signup&plan=studio&interval=annual",
+	SIGNUP: "https://meowacc.com/auth?mode=signup",
 } as const

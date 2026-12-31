@@ -373,20 +373,27 @@ describe("SovereignStudioPanel", () => {
 				},
 				meowacc: {
 					authenticated: true,
-					planTier: "studio",
+					planTier: "open_access",
 					orgName: "Sovereign",
 					currentMonthSpendUsd: 10,
 					monthlyBudgetCapUsd: 100,
-					permissionsSummaryLine: "Small Studio · 15 seats · 6 windows · Agent Swarm ON",
-					effectivePermissions: { agentSwarmEnabled: true, criticalReviewEnabled: false },
+					permissionsSummaryLine: "Open Access · 250 seats · 32 windows · Swarm + Critical Review",
+					effectivePermissions: {
+						tierLabel: "Open Access",
+						agentSwarmEnabled: true,
+						criticalReviewEnabled: true,
+						studioProjectsEnabled: true,
+					},
 				},
+				telemetrySync: { syncedTurns: 7, pendingTurns: 0 },
+				personalInsights: { kpis: { total_sessions: 4, total_turns: 18, open_error_codes_count: 1 } },
 				creditWatch: { standing: "healthy" },
 				harnessTrends: { passRate: 1 },
 			}),
 		})
 		const syncEntSpy = vi.spyOn(RuntimeServiceClient, "syncMeowAccEntitlement").mockResolvedValue({
 			ok: true,
-			json: JSON.stringify({ authenticated: true, planTier: "studio", orgName: "Sovereign" }),
+			json: JSON.stringify({ authenticated: true, planTier: "open_access", orgName: "Sovereign" }),
 		})
 		const optSpy = vi.spyOn(RuntimeServiceClient, "setTelemetryOptIn").mockResolvedValue({
 			ok: true,
@@ -397,7 +404,9 @@ describe("SovereignStudioPanel", () => {
 		expect(screen.getByTestId("timing-total-ms")).toHaveTextContent("2.4s")
 		expect(screen.getByTestId("telemetry-creditwatch-json")).toHaveTextContent("healthy")
 		expect(screen.getByTestId("telemetry-session-metrics")).toHaveTextContent("$0.0142")
-		expect(screen.getByTestId("telemetry-permissions-summary")).toHaveTextContent("Small Studio")
+		expect(screen.getByTestId("telemetry-permissions-summary")).toHaveTextContent("Open Access")
+		expect(screen.getByTestId("telemetry-sync-status")).toHaveTextContent("7 synced · 0 queued")
+		expect(screen.getByTestId("telemetry-personal-insights")).toHaveTextContent("30d Sessions: 4")
 		fireEvent.click(screen.getByTestId("telemetry-sync-entitlement-btn"))
 		await waitFor(() => expect(syncEntSpy).toHaveBeenCalledTimes(1))
 		fireEvent.click(screen.getByTestId("telemetry-optin-toggle"))

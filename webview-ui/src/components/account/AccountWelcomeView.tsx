@@ -27,7 +27,6 @@ export const AccountWelcomeView = () => {
 	const [password, setPassword] = useState("")
 	const [displayName, setDisplayName] = useState("")
 	const [workspaceName, setWorkspaceName] = useState("")
-	const [tier, setTier] = useState("solo")
 	const [acceptTerms, setAcceptTerms] = useState(false)
 	const [acceptPrivacy, setAcceptPrivacy] = useState(false)
 	const [acceptTelemetry, setAcceptTelemetry] = useState(false)
@@ -135,7 +134,6 @@ export const AccountWelcomeView = () => {
 					password,
 					displayName: mode === "signup" ? displayName.trim() || undefined : undefined,
 					workspaceName: mode === "signup" ? workspaceName.trim() || undefined : undefined,
-					tier: mode === "signup" ? tier : undefined,
 					acceptTerms,
 					acceptPrivacy,
 					acceptTelemetry,
@@ -152,15 +150,15 @@ export const AccountWelcomeView = () => {
 		} finally {
 			if (mountedRef.current) setBusy(false)
 		}
-	}, [acceptPrivacy, acceptTelemetry, acceptTerms, displayName, email, mode, mountedRef, password, tier, workspaceName])
+	}, [acceptPrivacy, acceptTelemetry, acceptTerms, displayName, email, mode, mountedRef, password, workspaceName])
 
 	return (
 		<div className="flex flex-col items-center gap-3 pb-4" data-testid="account-welcome-view">
 			<DietCodeLogoVariable className="size-14 mb-1" environment={environment} />
 
 			<p className="text-center text-xs m-0">
-				Sign in to <strong>MEOW/ACC</strong> to sync your team workspace, tier permissions, FinOps CreditWatch, and
-				Harness Trends.
+				Sign in to <strong>MEOW/ACC</strong> to sync your workspace, Open Access capabilities, CreditWatch, and Harness
+				Trends.
 			</p>
 
 			<div className="w-full flex flex-col gap-2">
@@ -295,14 +293,6 @@ export const AccountWelcomeView = () => {
 							type="text"
 							value={workspaceName}
 						/>
-						<select
-							className="rounded border border-input-border bg-input-background px-2 py-1.5 text-xs text-input-foreground"
-							onChange={(e) => setTier(e.target.value)}
-							value={tier}>
-							<option value="solo">Solo Maker</option>
-							<option value="studio">Small Studio</option>
-							<option value="enterprise">Enterprise</option>
-						</select>
 					</>
 				)}
 
@@ -344,9 +334,9 @@ export const AccountWelcomeView = () => {
 
 			<button
 				className="inline-flex items-center justify-center gap-1 text-[11px] text-link hover:underline bg-transparent border-0 p-0 cursor-pointer"
-				onClick={() => void handleOpenUrl(MEOWACC_URLS.PRICING)}
+				onClick={() => void handleOpenUrl(MEOWACC_URLS.CODE)}
 				type="button">
-				Compare Classic ($0) &amp; Native Mac ($8/mo) on meowacc.com
+				Explore MEOWACC Native &amp; Open Access on meowacc.com
 				<ExternalLink aria-hidden className="size-3" />
 			</button>
 

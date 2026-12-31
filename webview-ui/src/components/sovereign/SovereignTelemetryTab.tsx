@@ -80,6 +80,9 @@ interface MeowAccTelemetryInfo {
 		specialistTeamsEnabled?: boolean
 		criticalReviewEnabled?: boolean
 		swarmRadarEnabled?: boolean
+		studioProjectsEnabled?: boolean
+		studioBotsEnabled?: boolean
+		overlayEnabled?: boolean
 	}
 	permissions?: {
 		tier?: string
@@ -90,14 +93,33 @@ interface MeowAccTelemetryInfo {
 	}
 }
 
+interface TelemetrySyncInfo {
+	syncedTurns?: number
+	pendingTurns?: number
+	lastSyncedAt?: number
+	lastSyncError?: string
+}
+
+interface PersonalInsightsSummary {
+	kpis?: {
+		total_sessions?: number
+		total_turns?: number
+		total_tokens?: number
+		cache_hit_rate?: number
+		open_error_codes_count?: number
+	}
+}
+
 interface ExecutionTelemetryResponse {
 	snapshot?: TelemetrySnapshot
 	telemetryOptIn?: boolean
 	legalAccepted?: boolean
 	sessionMetrics?: SessionMetricsInfo
 	meowacc?: MeowAccTelemetryInfo | null
+	telemetrySync?: TelemetrySyncInfo | null
 	creditWatch?: Record<string, unknown> | null
 	harnessTrends?: Record<string, unknown> | null
+	personalInsights?: PersonalInsightsSummary | null
 }
 
 function fmtMs(ms: number | undefined): string {
@@ -393,13 +415,15 @@ export const SovereignTelemetryTab = () => {
 				)}
 			</div>
 
-			{/* Section 3: MEOW/ACC CreditWatch & Harness Trends */}
+			{/* Section 3: MEOW/ACC Open Access, Cloud Sync & Personal Insights */}
 			<div className="rounded border border-border/30 p-2.5 flex flex-col gap-2" data-testid="telemetry-finops-section">
 				<div className="flex items-center justify-between gap-2">
 					<div>
-						<span className="font-medium">MEOW/ACC FinOps & Entitlement</span>
+						<span className="font-medium">MEOW/ACC Cloud Sync &amp; Open Access</span>
 						<div className="text-[10px] text-muted-foreground">
-							{meow?.authenticated ? `${meow.planTier ?? "pro"} · ${meow.orgName ?? "Workspace"}` : "Not signed in"}
+							{meow?.authenticated
+								? `${meow.effectivePermissions?.tierLabel ?? "Open Access"} · ${meow.orgName ?? "Workspace"}`
+								: "Not signed in"}
 						</div>
 					</div>
 					{meow?.authenticated && (
@@ -410,7 +434,7 @@ export const SovereignTelemetryTab = () => {
 							size="sm"
 							variant="ghost">
 							<RefreshCw className="size-3 mr-1" />
-							Sync Entitlement
+							Sync Now
 						</Button>
 					)}
 				</div>
@@ -424,24 +448,45 @@ export const SovereignTelemetryTab = () => {
 								</div>
 							</div>
 							<div className="rounded bg-accent/15 px-2 py-1">
-								<div className="text-[10px] text-muted-foreground">Budget Standing</div>
-								<div className={`font-medium ${meow.capBreached ? "text-red-400" : "text-green-500"}`}>
-									{meow.capBreached ? "Cap Breached" : "Within Cap"}
+								<div className="text-[10px] text-muted-foreground">Cloud Telemetry Outbox</div>
+								<div className="font-medium" data-testid="telemetry-sync-status">
+									{data.telemetrySync?.syncedTurns ?? 0} synced · {data.telemetrySync?.pendingTurns ?? 0} queued
 								</div>
 							</div>
 						</div>
+						{data.telemetrySync?.lastSyncError && (
+							<div className="text-[10px] text-amber-400" data-testid="telemetry-sync-error">
+								Last sync retry note: {data.telemetrySync.lastSyncError}
+							</div>
+						)}
+						{data.personalInsights?.kpis && (
+							<div className="grid grid-cols-3 gap-1.5 text-[10px]" data-testid="telemetry-personal-insights">
+								<div className="rounded bg-accent/10 px-2 py-1">
+									30d Sessions: {data.personalInsights.kpis.total_sessions ?? 0}
+								</div>
+								<div className="rounded bg-accent/10 px-2 py-1">
+									30d Turns: {data.personalInsights.kpis.total_turns ?? 0}
+								</div>
+								<div className="rounded bg-accent/10 px-2 py-1">
+									Open Errors: {data.personalInsights.kpis.open_error_codes_count ?? 0}
+								</div>
+							</div>
+						)}
 						{meow.permissionsSummaryLine && (
 							<div className="rounded bg-accent/10 px-2 py-1.5 text-[11px]" data-testid="telemetry-permissions-summary">
 								{meow.permissionsSummaryLine}
 							</div>
 						)}
 						{meow.effectivePermissions && (
-							<div className="grid grid-cols-2 gap-1.5 text-[10px]" data-testid="telemetry-permissions-matrix">
+							<div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[10px]" data-testid="telemetry-permissions-matrix">
 								<div className="rounded bg-accent/10 px-2 py-1">
 									Agent Swarm: {meow.effectivePermissions.agentSwarmEnabled ? "Enabled" : "Disabled"}
 								</div>
 								<div className="rounded bg-accent/10 px-2 py-1">
 									Critical Review: {meow.effectivePermissions.criticalReviewEnabled ? "Enabled" : "Disabled"}
+								</div>
+								<div className="rounded bg-accent/10 px-2 py-1">
+									Projects &amp; Bots: {meow.effectivePermissions.studioProjectsEnabled !== false ? "Enabled" : "Disabled"}
 								</div>
 							</div>
 						)}

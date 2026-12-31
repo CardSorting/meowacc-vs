@@ -367,10 +367,38 @@ describe("Onboarding & Telemetry Consent Controller Sync", () => {
 			authenticated: true,
 			orgId: "org_studio",
 			orgName: "Sovereign Labs",
-			planTier: "studio",
+			planTier: "solo",
 			seatRole: "member",
 		})
 
+		// Open Access allows full_access for all non-Finance roles regardless of legacy tier
+		const openRes = await completeOnboarding(
+			controller,
+			OnboardingCompleteRequest.create({
+				provider: "ollama",
+				baseUrl: "http://127.0.0.1:11434",
+				model: "qwen2.5-coder:7b",
+				posture: "full_access",
+				acceptTerms: true,
+				acceptPrivacy: true,
+				acceptTelemetry: false,
+				skipped: false,
+			}),
+		)
+		expect(openRes.ok).toBe(true)
+		const openJson = JSON.parse(openRes.json)
+		expect(openJson.posture).toBe("full_access")
+		expect(openJson.postureAdjusted).toBe(false)
+		expect(controller.getActivePosture()).toBe("full_access")
+
+		// Finance auditor seats remain read-only (Plan / Ask)
+		await controller.applyMeowAccSummary({
+			authenticated: true,
+			orgId: "org_studio",
+			orgName: "Sovereign Labs",
+			planTier: "enterprise",
+			seatRole: "finance",
+		})
 		const clampedRes = await completeOnboarding(
 			controller,
 			OnboardingCompleteRequest.create({
@@ -386,9 +414,9 @@ describe("Onboarding & Telemetry Consent Controller Sync", () => {
 		)
 		expect(clampedRes.ok).toBe(true)
 		const clampedJson = JSON.parse(clampedRes.json)
-		expect(clampedJson.posture).toBe("auto_review")
+		expect(clampedJson.posture).toBe("ask")
 		expect(clampedJson.postureAdjusted).toBe(true)
-		expect(controller.getActivePosture()).toBe("auto_review")
+		expect(controller.getActivePosture()).toBe("ask")
 
 		const statusRes = await getOnboardingStatus(controller, EmptyRequest.create({}))
 		const statusJson = JSON.parse(statusRes.json)
@@ -463,6 +491,9 @@ describe("Onboarding & Telemetry Consent Controller Sync", () => {
 			},
 			async getHarnessTrends() {
 				return { passRate: 0.99 }
+			},
+			async getPersonalInsights() {
+				return { kpis: { total_sessions: 1, total_turns: 4, open_error_codes_count: 0 } }
 			},
 			async ingestTelemetryEvents() {
 				return { accepted: 1 }

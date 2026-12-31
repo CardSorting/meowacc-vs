@@ -68,8 +68,6 @@ interface OnboardingStepIntelligenceProps {
 	setMeowDisplayName: (name: string) => void
 	meowWorkspaceName: string
 	setMeowWorkspaceName: (name: string) => void
-	meowTier: string
-	setMeowTier: (tier: string) => void
 	meowEndpoint: string
 	setMeowEndpoint: (endpoint: string) => void
 	meowEndpointError: string | null

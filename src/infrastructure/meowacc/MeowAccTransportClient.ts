@@ -1,6 +1,5 @@
 /** [LAYER: INFRASTRUCTURE] */
 import { createHash } from "node:crypto"
-import * as os from "node:os"
 import {
 	getDomainLogger,
 	type IMeowAccTransportClient,
@@ -15,6 +14,7 @@ import type {
 	MeowAccSummaryPayload,
 } from "@domain/runtime-types"
 import { assertPublicHttpUrl } from "@infrastructure/security"
+import { detectArch, detectOsFamily } from "@plumbing/registry"
 
 const DEFAULT_MEOWACC_ENDPOINT = "https://meowacc.com"
 const DEFAULT_TIMEOUT_MS = 15_000
@@ -86,19 +86,6 @@ function composeSignal(external?: AbortSignal, timeoutMs = DEFAULT_TIMEOUT_MS): 
 			external?.removeEventListener("abort", onExternalAbort)
 		},
 	}
-}
-
-function detectOsFamily(): string {
-	const p = os.platform()
-	if (p === "darwin") return "macos"
-	if (p === "win32") return "windows"
-	return p
-}
-
-function detectArch(): string {
-	const a = os.arch()
-	if (a === "x64") return "x86_64"
-	return a
 }
 
 type FetchLike = typeof fetch
@@ -281,6 +268,7 @@ export class MeowAccTransportClient implements IMeowAccTransportClient {
 			path: "/api/auth/client-entitlement",
 			method: "GET",
 			bearerToken: params.bearerToken,
+			extraHeaders: { "Cache-Control": "no-store" },
 			signal: params.signal,
 		})
 		return { ...data, authenticated: true, endpointUrl: baseUrl }
@@ -377,6 +365,24 @@ export class MeowAccTransportClient implements IMeowAccTransportClient {
 			path: qs ? `/api/telemetry/trends?${qs}` : "/api/telemetry/trends",
 			method: "GET",
 			bearerToken: params.bearerToken,
+			signal: params.signal,
+		})
+		return data
+	}
+
+	public async getPersonalInsights(params: {
+		endpoint?: string
+		bearerToken: string
+		days?: number
+		signal?: AbortSignal
+	}): Promise<unknown> {
+		const days = Math.max(1, Math.min(365, Math.trunc(params.days ?? 30)))
+		const { data } = await this.requestJson<unknown>({
+			endpoint: params.endpoint,
+			path: `/api/account/insights?days=${days}&scope=personal`,
+			method: "GET",
+			bearerToken: params.bearerToken,
+			extraHeaders: { "Cache-Control": "no-store" },
 			signal: params.signal,
 		})
 		return data

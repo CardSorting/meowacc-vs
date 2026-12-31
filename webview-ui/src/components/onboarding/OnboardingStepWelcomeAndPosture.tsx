@@ -253,7 +253,7 @@ export function OnboardingStepPosture({
 												? "border-lumi/40 bg-lumi/15 text-foreground"
 												: "border-border-panel bg-muted text-description"
 										}`}>
-										{restricted ? "Tier restricted" : opt.badge}
+										{restricted ? "Role restricted" : opt.badge}
 									</span>
 								</div>
 								<span className="text-[11px] text-description leading-snug">{opt.desc}</span>

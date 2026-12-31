@@ -47,6 +47,7 @@ interface RuntimeEventContext {
 	broadcastState: () => Promise<void>
 	postPartialMessage: (msg: DietCodeMessage) => Promise<void>
 	broadcastRuntimeEvent: (event: RuntimeEventMessage) => Promise<void>
+	onRunCompleted?: (run: RuntimeRunPayload) => void
 }
 
 async function emitWalkthroughUpdated(
@@ -293,6 +294,7 @@ export async function processRuntimeEvent(ctx: RuntimeEventContext, event: Runti
 				await ctx.persistTaskHistoryItem(updatedTask)
 			}
 			ctx.clearActiveRun()
+			ctx.onRunCompleted?.(run)
 			await ctx.broadcastState()
 		}
 		return

@@ -1,4 +1,5 @@
 /** [LAYER: CORE] */
+import { syncMcpSettingsToDisk } from "@core/controller/mcp/index"
 import type { IController } from "@core/controller/types"
 import { getDomainLogger, getMeowAccTransport } from "@domain/interfaces/index"
 import type {
@@ -6,10 +7,14 @@ import type {
 	MeowAccDeviceStartPayload,
 	MeowAccSummaryPayload,
 } from "@domain/runtime-types"
+import { McpServer, McpServerStatus, McpServers } from "@shared/proto/dietcode/mcp"
 
 const SECRET_BEARER_TOKEN_KEY = "meowaccBearerToken"
 const STATE_ENDPOINT_URL_KEY = "meowaccEndpointUrl"
 const STATE_INSTALL_HASH_KEY = "meowaccInstallHash"
+const STATE_LAST_SUMMARY_KEY = "meowaccLastSummary"
+const DEFAULT_MEOWACC_ENDPOINT = "https://meowacc.com"
+const MEOWACC_MCP_SERVER_NAME = "meowacc"
 
 interface StoredMeowAccCredentials {
 	bearerToken?: string
@@ -17,7 +22,7 @@ interface StoredMeowAccCredentials {
 	installHash?: string
 }
 
-function getStoredMeowAccCredentials(controller: IController): StoredMeowAccCredentials {
+export function getStoredMeowAccCredentials(controller: IController): StoredMeowAccCredentials {
 	const bearerToken = controller.storage.secrets.get(SECRET_BEARER_TOKEN_KEY)?.trim() || undefined
 	const endpointUrl =
 		typeof controller.storage.globalState.get(STATE_ENDPOINT_URL_KEY) === "string"
@@ -28,6 +33,28 @@ function getStoredMeowAccCredentials(controller: IController): StoredMeowAccCred
 			? String(controller.storage.globalState.get(STATE_INSTALL_HASH_KEY)).trim() || undefined
 			: undefined
 	return { bearerToken, endpointUrl, installHash }
+}
+
+function stripSecretsFromSummary(
+	summary: MeowAccSummaryPayload,
+	endpointHint?: string,
+): MeowAccSummaryPayload {
+	const sanitized: MeowAccSummaryPayload = { ...summary }
+	delete sanitized.bearerToken
+	delete sanitized.bearer_token
+	const endpoint = (summary.endpointUrl ?? summary.endpoint_url ?? endpointHint ?? "").trim()
+	if (endpoint) {
+		sanitized.endpointUrl = endpoint
+	}
+	return sanitized
+}
+
+export function getCachedMeowAccSummary(controller: IController): MeowAccSummaryPayload | undefined {
+	const raw = controller.storage.globalState.get<unknown>(STATE_LAST_SUMMARY_KEY)
+	if (!raw || typeof raw !== "object") return undefined
+	const summary = raw as MeowAccSummaryPayload
+	if (!summary.authenticated && !summary.accountId && !summary.account_id) return undefined
+	return { ...summary, authenticated: true }
 }
 
 export async function persistMeowAccBinding(
@@ -49,15 +76,95 @@ export async function persistMeowAccBinding(
 	if (installHash) {
 		await controller.storage.globalState.update(STATE_INSTALL_HASH_KEY, installHash)
 	}
+	const isAuthed = Boolean(
+		summary.authenticated === true ||
+			(summary.authenticated !== false && Boolean(summary.accountId ?? summary.account_id ?? token)),
+	)
+	if (isAuthed) {
+		await controller.storage.globalState.update(
+			STATE_LAST_SUMMARY_KEY,
+			stripSecretsFromSummary(summary, endpointHint),
+		)
+	}
 }
 
-async function clearMeowAccCredentials(controller: IController): Promise<void> {
+export async function clearMeowAccCredentials(controller: IController): Promise<void> {
 	await controller.storage.secrets.update(SECRET_BEARER_TOKEN_KEY, undefined)
 	await controller.storage.globalState.update(STATE_INSTALL_HASH_KEY, undefined)
+	await controller.storage.globalState.update(STATE_LAST_SUMMARY_KEY, undefined)
 }
 
-function isUnauthorizedError(err: unknown): boolean {
+export function isUnauthorizedError(err: unknown): boolean {
 	return typeof err === "object" && err !== null && (err as { status?: number }).status === 401
+}
+
+/**
+ * Keeps a managed `"meowacc"` Streamable HTTP MCP server entry aligned with the user's
+ * active MEOW/ACC workspace and bearer token (never touching unrelated user MCP servers).
+ */
+export async function syncMeowAccMcpServerEntry(
+	controller: IController,
+	authenticated: boolean,
+	endpointHint?: string,
+): Promise<void> {
+	try {
+		const current = await controller.getMcpServers()
+		const existing = current.mcpServers.find((s) => s.name === MEOWACC_MCP_SERVER_NAME)
+		const existingConfig = existing
+			? (() => {
+					try {
+						return JSON.parse(existing.config || "{}") as Record<string, unknown>
+					} catch {
+						return {}
+					}
+				})()
+			: null
+		const isManagedBySync = !existing || existingConfig?.managedBy === "meowacc-sync"
+		if (!isManagedBySync) return
+
+		if (!authenticated) {
+			if (!existing) return
+			const filtered = current.mcpServers.filter((s) => s.name !== MEOWACC_MCP_SERVER_NAME)
+			const saved = await controller.setMcpServers(McpServers.create({ mcpServers: filtered }))
+			await syncMcpSettingsToDisk(controller, saved).catch(() => undefined)
+			return
+		}
+
+		const { bearerToken, endpointUrl } = getStoredMeowAccCredentials(controller)
+		const base = (endpointHint ?? endpointUrl ?? DEFAULT_MEOWACC_ENDPOINT).trim().replace(/\/+$/, "")
+		const mcpUrl = `${base || DEFAULT_MEOWACC_ENDPOINT}/mcp`
+		const configObj: Record<string, unknown> = {
+			url: mcpUrl,
+			type: "streamableHttp",
+			managedBy: "meowacc-sync",
+			headers: {
+				"X-MEOWACC-Harness": "meowacc-vs",
+				...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
+			},
+		}
+		const nextConfigJson = JSON.stringify(configObj)
+		if (existing && existing.config === nextConfigJson && !existing.disabled) {
+			return
+		}
+		const nextServer = McpServer.create({
+			name: MEOWACC_MCP_SERVER_NAME,
+			config: nextConfigJson,
+			status: McpServerStatus.MCP_SERVER_STATUS_CONNECTED,
+			tools: existing?.tools ?? [],
+			resources: existing?.resources ?? [],
+			resourceTemplates: existing?.resourceTemplates ?? [],
+			prompts: existing?.prompts ?? [],
+			disabled: false,
+		})
+		const nextList = [
+			...current.mcpServers.filter((s) => s.name !== MEOWACC_MCP_SERVER_NAME),
+			nextServer,
+		]
+		const saved = await controller.setMcpServers(McpServers.create({ mcpServers: nextList }))
+		await syncMcpSettingsToDisk(controller, saved).catch(() => undefined)
+	} catch {
+		// Best-effort MCP registration; never block auth or session sync.
+	}
 }
 
 export async function enrollMeowAccUnified(
@@ -78,25 +185,33 @@ export async function enrollMeowAccUnified(
 ): Promise<MeowAccSummaryPayload> {
 	const rt = await controller.ensureRuntime()
 	if (rt) {
-		const summary = await rt.request<MeowAccSummaryPayload>(
-			"meowaccSignIn",
-			{
-				mode: params.mode,
-				...(params.email ? { email: params.email } : {}),
-				...(params.password ? { password: params.password } : {}),
-				...(params.displayName ? { displayName: params.displayName } : {}),
-				...(params.workspaceName ? { workspaceName: params.workspaceName } : {}),
-				...(params.tier ? { tier: params.tier } : {}),
-				...(params.endpoint ? { endpoint: params.endpoint } : {}),
-				acceptTerms: Boolean(params.acceptTerms),
-				acceptPrivacy: Boolean(params.acceptPrivacy),
-				acceptTelemetry: Boolean(params.acceptTelemetry),
-				accept_telemetry_policy: Boolean(params.acceptTelemetry),
-			},
-			{ signal: params.signal },
-		)
-		await persistMeowAccBinding(controller, summary, params.endpoint)
-		return summary
+		try {
+			const summary = await rt.request<MeowAccSummaryPayload>(
+				"meowaccSignIn",
+				{
+					mode: params.mode,
+					...(params.email ? { email: params.email } : {}),
+					...(params.password ? { password: params.password } : {}),
+					...(params.displayName ? { displayName: params.displayName } : {}),
+					...(params.workspaceName ? { workspaceName: params.workspaceName } : {}),
+					...(params.tier ? { tier: params.tier } : {}),
+					...(params.endpoint ? { endpoint: params.endpoint } : {}),
+					acceptTerms: Boolean(params.acceptTerms),
+					acceptPrivacy: Boolean(params.acceptPrivacy),
+					acceptTelemetry: Boolean(params.acceptTelemetry),
+					accept_telemetry_policy: Boolean(params.acceptTelemetry),
+				},
+				{ signal: params.signal },
+			)
+			await persistMeowAccBinding(controller, summary, params.endpoint)
+			return summary
+		} catch (rtErr) {
+			const transport = getMeowAccTransport()
+			if (!transport || !params.email?.trim() || !params.password) {
+				throw rtErr
+			}
+			getDomainLogger().warn("[MEOWACC] Runtime sign-in failed, falling back to direct transport:", rtErr)
+		}
 	}
 
 	const transport = getMeowAccTransport()
@@ -125,24 +240,34 @@ export async function enrollMeowAccUnified(
 
 export async function fetchMeowAccEntitlementUnified(
 	controller: IController,
-	options: { sync: boolean; signal?: AbortSignal },
+	options: { sync: boolean; signal?: AbortSignal; allowCachedFallback?: boolean },
 ): Promise<MeowAccSummaryPayload | undefined> {
-	const rt = controller.runtime?.isRunning() ? controller.runtime : options.sync ? await controller.ensureRuntime() : null
+	const rt = controller.runtime?.isRunning()
+		? controller.runtime
+		: options.sync
+			? await controller.ensureRuntime()
+			: null
+	let runtimeErr: unknown
 	if (rt) {
-		const summary = await rt.request<MeowAccSummaryPayload>(
-			"meowaccStatus",
-			{ sync: options.sync },
-			{ signal: options.signal },
-		)
-		if (summary?.authenticated) {
-			await persistMeowAccBinding(controller, summary)
-			return summary
+		try {
+			const summary = await rt.request<MeowAccSummaryPayload>(
+				"meowaccStatus",
+				{ sync: options.sync },
+				{ signal: options.signal },
+			)
+			if (summary?.authenticated) {
+				await persistMeowAccBinding(controller, summary)
+				return summary
+			}
+		} catch (err) {
+			runtimeErr = err
 		}
 	}
 
 	const { bearerToken, endpointUrl } = getStoredMeowAccCredentials(controller)
 	const transport = getMeowAccTransport()
 	if (!bearerToken || !transport) {
+		if (runtimeErr) throw runtimeErr
 		return undefined
 	}
 
@@ -158,6 +283,11 @@ export async function fetchMeowAccEntitlementUnified(
 		if (isUnauthorizedError(err)) {
 			await clearMeowAccCredentials(controller)
 			await controller.applyMeowAccSummary(null)
+			throw err
+		}
+		if (options.allowCachedFallback !== false && !options.sync) {
+			const cached = getCachedMeowAccSummary(controller)
+			if (cached) return cached
 		}
 		throw err
 	}
@@ -170,9 +300,19 @@ export async function switchMeowAccWorkspaceUnified(
 ): Promise<MeowAccSummaryPayload> {
 	const rt = await controller.ensureRuntime()
 	if (rt) {
-		const summary = await rt.request<MeowAccSummaryPayload>("meowaccSwitchOrg", { orgId }, { signal })
-		await persistMeowAccBinding(controller, summary)
-		return summary
+		try {
+			const summary = await rt.request<MeowAccSummaryPayload>("meowaccSwitchOrg", { orgId }, { signal })
+			if (summary?.authenticated || summary?.orgId || summary?.org_id) {
+				await persistMeowAccBinding(controller, summary)
+				return summary
+			}
+		} catch (rtErr) {
+			const { bearerToken } = getStoredMeowAccCredentials(controller)
+			if (!bearerToken || !getMeowAccTransport()) {
+				throw rtErr
+			}
+			getDomainLogger().warn("[MEOWACC] Runtime workspace switch failed, falling back to direct transport:", rtErr)
+		}
 	}
 
 	const { bearerToken, endpointUrl } = getStoredMeowAccCredentials(controller)
@@ -248,13 +388,20 @@ export async function startMeowAccDeviceFlowUnified(
 ): Promise<{ payload: MeowAccDeviceStartPayload; via: "runtime" | "direct" }> {
 	const rt = await controller.ensureRuntime()
 	if (rt) {
-		const startParams: Record<string, unknown> = { clientName: "MEOWACC-VS" }
-		if (options.endpoint?.trim()) startParams.endpoint = options.endpoint.trim()
-		if (options.provider?.trim()) startParams.provider = options.provider.trim()
-		const payload = await rt.request<MeowAccDeviceStartPayload>("meowaccDeviceStart", startParams, {
-			signal: options.signal,
-		})
-		return { payload: payload ?? {}, via: "runtime" }
+		try {
+			const startParams: Record<string, unknown> = { clientName: "MEOWACC-VS" }
+			if (options.endpoint?.trim()) startParams.endpoint = options.endpoint.trim()
+			if (options.provider?.trim()) startParams.provider = options.provider.trim()
+			const payload = await rt.request<MeowAccDeviceStartPayload>("meowaccDeviceStart", startParams, {
+				signal: options.signal,
+			})
+			if (payload?.deviceCode || payload?.device_code || payload?.verificationUri || payload?.verification_uri) {
+				return { payload, via: "runtime" }
+			}
+		} catch (rtErr) {
+			if (!getMeowAccTransport()) throw rtErr
+			getDomainLogger().warn("[MEOWACC] Runtime device start failed, falling back to direct transport:", rtErr)
+		}
 	}
 
 	const transport = getMeowAccTransport()
@@ -337,6 +484,23 @@ export async function fetchHarnessTrendsUnified(
 			endpoint: endpointUrl,
 			bearerToken,
 			query: options.query,
+			signal: options.signal,
+		})
+		.catch(() => null)
+}
+
+export async function fetchPersonalInsightsUnified(
+	controller: IController,
+	options: { days?: number; signal?: AbortSignal } = {},
+): Promise<unknown> {
+	const { bearerToken, endpointUrl } = getStoredMeowAccCredentials(controller)
+	const transport = getMeowAccTransport()
+	if (!bearerToken || !transport) return null
+	return transport
+		.getPersonalInsights({
+			endpoint: endpointUrl,
+			bearerToken,
+			days: options.days,
 			signal: options.signal,
 		})
 		.catch(() => null)

@@ -17,17 +17,12 @@ export const getMainRole = (roles?: string[]) => {
 	return "Member"
 }
 
-export const getDietCodeUris = (base: string, type: "dashboard" | "credits", route?: "account" | "organization") => {
-	const dashboard = new URL("dashboard", base)
-
+export const getDietCodeUris = (base: string, type: "dashboard" | "credits", _route?: "account" | "organization") => {
+	const safeBase = base?.trim() ? base : "https://meowacc.com"
 	if (type === "dashboard") {
-		return dashboard
+		return new URL("/account/insights", safeBase)
 	}
-
-	const credits = new URL(`/${route ?? "account"}`, dashboard)
-	credits.searchParams.set("tab", "credits")
-	credits.searchParams.set("redirect", "true")
-	return credits
+	return new URL("/ops", safeBase)
 }
 
 /**

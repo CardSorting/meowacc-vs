@@ -105,6 +105,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		if (runtime && autoStartRuntime) {
 			void webview.controller.ensureRuntime()
 		}
+		// Auto-restore and sync any persisted MEOW/ACC session (works with or without runtime)
+		void webview.controller.hydrateMeowAccSession()
 
 		// Status bar Execution Posture dial + live runtime health indicator
 		const postureStatusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100)

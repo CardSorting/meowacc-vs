@@ -1,4 +1,9 @@
 /** [LAYER: CORE] */
+import {
+	fetchCreditWatchUnified,
+	fetchHarnessTrendsUnified,
+	fetchMeowAccEntitlementUnified,
+} from "@core/controller/meowaccTransportBridge"
 import { resolveExecutionPosture } from "@core/controller/providerMapping"
 import { subscribeControllerStream } from "@core/controller/rpcHelpers"
 import type { IController } from "@core/controller/types"
@@ -23,7 +28,6 @@ import {
 import {
 	callRuntimeJson,
 	isAllowedRawRpcMethod,
-	makeBooleanArgRuntimeHandler,
 	makeStringArgRuntimeHandler,
 	parseJsonObject,
 } from "./helpers"
@@ -449,15 +453,66 @@ export async function discoverProviderModels(
 	)
 }
 
-export const getMeowAccSummary = makeBooleanArgRuntimeHandler("meowaccStatus", (sync) => ({ sync }))
+export async function getMeowAccSummary(
+	controller: IController,
+	request: BooleanRequest,
+	context?: RpcContext,
+): Promise<RuntimeJsonResponse> {
+	try {
+		const summary = await fetchMeowAccEntitlementUnified(controller, {
+			sync: Boolean(request.value),
+			signal: context?.signal,
+			allowCachedFallback: !request.value,
+		})
+		if (summary) {
+			const normalized = await controller.applyMeowAccSummary(summary)
+			return RuntimeJsonResponse.create({ ok: true, json: JSON.stringify(normalized) })
+		}
+		return RuntimeJsonResponse.create({
+			ok: true,
+			json: JSON.stringify(controller.meowaccSession.getStatus()),
+		})
+	} catch (error) {
+		return RuntimeJsonResponse.create({
+			ok: false,
+			json: JSON.stringify(controller.meowaccSession.getStatus()),
+			error: error instanceof Error ? error.message : String(error),
+		})
+	}
+}
 
-export const getCreditWatch = makeStringArgRuntimeHandler("meowaccCreditWatch", (value) =>
-	value ? { provider: value } : {},
-)
+export async function getCreditWatch(
+	controller: IController,
+	request: StringRequest,
+	context?: RpcContext,
+): Promise<RuntimeJsonResponse> {
+	const data = await fetchCreditWatchUnified(controller, {
+		provider: request.value || undefined,
+		signal: context?.signal,
+	})
+	return RuntimeJsonResponse.create({
+		ok: data !== null,
+		json: JSON.stringify(data ?? {}),
+		...(data === null ? { error: "CreditWatch data unavailable" } : {}),
+	})
+}
 
-export const getHarnessTrends = makeStringArgRuntimeHandler("meowaccHarnessTrends", (value) =>
-	value ? parseJsonObject(value) : {},
-)
+export async function getHarnessTrends(
+	controller: IController,
+	request: StringRequest,
+	context?: RpcContext,
+): Promise<RuntimeJsonResponse> {
+	const query = request.value ? parseJsonObject(request.value) : undefined
+	const data = await fetchHarnessTrendsUnified(controller, {
+		query,
+		signal: context?.signal,
+	})
+	return RuntimeJsonResponse.create({
+		ok: data !== null,
+		json: JSON.stringify(data ?? {}),
+		...(data === null ? { error: "Harness trends unavailable" } : {}),
+	})
+}
 
 export async function invokeRawRpc(
 	controller: IController,

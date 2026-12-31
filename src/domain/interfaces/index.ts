@@ -288,6 +288,12 @@ export interface IMeowAccTransportClient {
 		query?: Record<string, unknown>
 		signal?: AbortSignal
 	}): Promise<unknown>
+	getPersonalInsights(params: {
+		endpoint?: string
+		bearerToken: string
+		days?: number
+		signal?: AbortSignal
+	}): Promise<unknown>
 	ingestTelemetryEvents(params: {
 		endpoint?: string
 		bearerToken: string

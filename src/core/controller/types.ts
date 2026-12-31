@@ -59,6 +59,7 @@ export interface IController {
 	getExecutionTelemetrySnapshot(): ExecutionTelemetrySnapshot
 	emitTelemetryUpdated(): Promise<void>
 	applyMeowAccSummary(summary?: MeowAccSummaryPayload | null, options?: { expectedEpoch?: number }): Promise<NormalizedMeowAccStatus>
+	hydrateMeowAccSession(): Promise<NormalizedMeowAccStatus>
 	appendInfoMessage(text: string): Promise<void>
 	registerCleanup(fn: () => void): () => void
 	truncateMessagesAtTs(ts: number): Promise<void>

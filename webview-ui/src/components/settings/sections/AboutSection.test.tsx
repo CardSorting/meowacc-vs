@@ -18,17 +18,18 @@ describe("AboutSection", () => {
 		vi.mocked(UiServiceClient.openUrl).mockClear()
 	})
 
-	it("presents MEOWACC-VS Classic and upsells MEOWACC Native & flat org plans with zero legacy dietcode links", () => {
+	it("presents MEOWACC-VS and MEOWACC Native as Open Access with zero subscription tiers or legacy dietcode links", () => {
 		const { container } = render(<AboutSection renderSectionHeader={renderHeader} version="0.1.10" />)
 
-		expect(screen.getByTestId("about-classic-card")).toHaveTextContent("MEOWACC-VS Classic")
+		expect(screen.getByTestId("about-classic-card")).toHaveTextContent("MEOWACC-VS")
+		expect(screen.getByTestId("about-classic-card")).toHaveTextContent("Open Access")
 		expect(screen.getByTestId("about-classic-card")).toHaveTextContent("v0.1.10")
-		expect(screen.getByTestId("about-native-upsell-card")).toHaveTextContent("$8/mo")
-		expect(container).not.toHaveTextContent(/dietcode\.bot/i)
+		expect(screen.getByTestId("about-native-upsell-card")).toHaveTextContent("Open Access")
+		expect(container).not.toHaveTextContent(/\$8\/mo|\$39\/mo|\$249\/mo|dietcode\.bot/i)
 		expect(container.querySelector("button button")).toBeNull()
 	})
 
-	it("routes Native upsell CTAs and all platform links to meowacc.com via UiServiceClient.openUrl", () => {
+	it("routes Native companion CTAs and all platform links to meowacc.com via UiServiceClient.openUrl", () => {
 		render(<AboutSection renderSectionHeader={renderHeader} version="0.1.10" />)
 		const openUrlSpy = vi.mocked(UiServiceClient.openUrl)
 
@@ -36,10 +37,10 @@ describe("AboutSection", () => {
 		expect(openUrlSpy).toHaveBeenCalledWith(expect.objectContaining({ value: MEOWACC_URLS.CODE }))
 
 		fireEvent.click(screen.getByTestId("about-get-native-btn"))
-		expect(openUrlSpy).toHaveBeenCalledWith(expect.objectContaining({ value: MEOWACC_URLS.NATIVE_SIGNUP }))
+		expect(openUrlSpy).toHaveBeenCalledWith(expect.objectContaining({ value: MEOWACC_URLS.SIGNUP }))
 
-		fireEvent.click(screen.getByTestId("about-compare-pricing-btn"))
-		expect(openUrlSpy).toHaveBeenCalledWith(expect.objectContaining({ value: MEOWACC_URLS.PRICING }))
+		fireEvent.click(screen.getByTestId("about-connect-hub-btn"))
+		expect(openUrlSpy).toHaveBeenCalledWith(expect.objectContaining({ value: MEOWACC_URLS.CONNECT }))
 
 		const linksContainer = screen.getByTestId("about-meowacc-links")
 		const links = linksContainer.querySelectorAll("a")

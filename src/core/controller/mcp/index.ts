@@ -25,7 +25,7 @@ export async function getLatestMcpServers(controller: IController, _request: Emp
 	return controller.getMcpServers()
 }
 
-async function syncMcpSettingsToDisk(controller: IController, servers: McpServers): Promise<void> {
+export async function syncMcpSettingsToDisk(controller: IController, servers: McpServers): Promise<void> {
 	const settingsFile = path.join(controller.storage.dataDir, "mcp_settings.json")
 	const mcpServersObj: Record<string, Record<string, unknown>> = {}
 	for (const server of servers.mcpServers) {

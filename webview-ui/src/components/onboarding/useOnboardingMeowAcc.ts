@@ -38,7 +38,6 @@ export function useOnboardingMeowAcc({
 	const [meowPassword, setMeowPassword] = useState("")
 	const [meowDisplayName, setMeowDisplayName] = useState("")
 	const [meowWorkspaceName, setMeowWorkspaceName] = useState("")
-	const [meowTier, setMeowTier] = useState("solo")
 	const [meowEndpoint, setMeowEndpoint] = useState("")
 	const [meowStatus, setMeowStatus] = useState<MeowAccStatusView | null>(null)
 	const [deviceFlow, setDeviceFlow] = useState<DeviceFlowView | null>(null)
@@ -98,7 +97,6 @@ export function useOnboardingMeowAcc({
 					password: meowPassword || undefined,
 					displayName: meowMode === "signup" ? meowDisplayName.trim() || undefined : undefined,
 					workspaceName: meowMode === "signup" ? meowWorkspaceName.trim() || undefined : undefined,
-					tier: meowMode === "signup" ? meowTier : undefined,
 					endpoint: meowEndpoint.trim() || undefined,
 					acceptTerms,
 					acceptPrivacy,
@@ -129,7 +127,6 @@ export function useOnboardingMeowAcc({
 		meowEndpointError,
 		meowMode,
 		meowPassword,
-		meowTier,
 		meowWorkspaceName,
 		mountedRef,
 		setBusy,
@@ -262,8 +259,6 @@ export function useOnboardingMeowAcc({
 		setMeowDisplayName,
 		meowWorkspaceName,
 		setMeowWorkspaceName,
-		meowTier,
-		setMeowTier,
 		meowEndpoint,
 		setMeowEndpoint,
 		meowEndpointError,

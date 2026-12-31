@@ -266,6 +266,9 @@ export interface MeowAccPermissionsPayload {
 	specialistTeamsEnabled: boolean
 	criticalReviewEnabled: boolean
 	swarmRadarEnabled: boolean
+	studioProjectsEnabled: boolean
+	studioBotsEnabled: boolean
+	overlayEnabled: boolean
 	proDeskRankings: boolean
 	canManageSeats: boolean
 	canManageBudgets: boolean
@@ -292,6 +295,12 @@ export interface MeowAccRawPermissionsPayload {
 	critical_review_enabled?: boolean
 	swarmRadarEnabled?: boolean
 	swarm_radar_enabled?: boolean
+	studioProjectsEnabled?: boolean
+	studio_projects_enabled?: boolean
+	studioBotsEnabled?: boolean
+	studio_bots_enabled?: boolean
+	overlayEnabled?: boolean
+	overlay_enabled?: boolean
 	proDeskRankings?: boolean
 	pro_desk_rankings?: boolean
 	canManageSeats?: boolean
@@ -304,6 +313,13 @@ export interface MeowAccRawPermissionsPayload {
 	can_rotate_desk_key?: boolean
 	orgGuardrailsEnforced?: boolean
 	org_guardrails_enforced?: boolean
+}
+
+export interface MeowAccTelemetrySyncStats {
+	syncedTurns: number
+	pendingTurns: number
+	lastSyncedAt?: number
+	lastSyncError?: string
 }
 
 export interface MeowAccLegalConsentPayload {
@@ -337,6 +353,12 @@ export interface MeowAccSummaryPayload {
 	org_name?: string
 	planTier?: string
 	plan_tier?: string
+	subscriptionStatus?: string
+	subscription_status?: string
+	tierSubscribed?: boolean
+	tier_subscribed?: boolean
+	nativeDesktopEntitled?: boolean
+	native_desktop_entitled?: boolean
 	costCenterCode?: string
 	cost_center_code?: string
 	seatId?: string

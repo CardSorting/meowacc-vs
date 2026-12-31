@@ -29,6 +29,11 @@ export interface MeowAccStatusView {
 	effectivePermissions?: {
 		tierLabel?: string
 		allowedPostures?: string[]
+		agentSwarmEnabled?: boolean
+		criticalReviewEnabled?: boolean
+		studioProjectsEnabled?: boolean
+		studioBotsEnabled?: boolean
+		overlayEnabled?: boolean
 	}
 	legalConsent?: {
 		termsVersion?: string

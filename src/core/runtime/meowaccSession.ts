@@ -35,6 +35,9 @@ export interface NormalizedMeowAccStatus {
 	orgId?: string
 	orgName?: string
 	planTier?: string
+	subscriptionStatus: string
+	tierSubscribed: boolean
+	nativeDesktopEntitled: boolean
 	costCenterCode?: string
 	seatId?: string
 	seatHandle?: string
@@ -64,53 +67,40 @@ interface ActiveDeviceFlowState {
 
 const POSTURE_ORDER: ExecutionPostureSlug[] = ["ask", "accept_edits", "plan", "auto_review", "full_access"]
 
+const RETIRED_TIER_LABELS = new Set(["solo maker", "small studio", "enterprise", "classic", "native"])
+
+/**
+ * Computes authoritative Open Access client permissions for the user's seat role.
+ * Subscription tiers have been retired: every non-Finance user receives full MEOW/ACC
+ * capabilities across all 5 postures, 250 seats, 32 concurrent workspaces, Agent Swarm,
+ * Specialist Teams, Critical Review, Swarm Radar, Projects, Bots, and Window Overlay.
+ * FinOps spend thresholds (`_capBreached`) are strictly advisory.
+ */
 export function deriveMeowAccPermissions(
-	tier = "solo",
+	_tier = "open_access",
 	role = "member",
 	_capBreached = false,
 ): MeowAccPermissionsPayload {
-	const t = tier.trim().toLowerCase()
 	const r = role.trim().toLowerCase()
 	const isFinance = r === "finance"
 
-	let tierNorm = "solo"
-	let tierLabel = "Solo Maker"
-	let seatLimit = 1
-	let maxConcurrentWorkspaces = 2
-	if (t === "enterprise") {
-		tierNorm = "enterprise"
-		tierLabel = "Enterprise"
-		seatLimit = 250
-		maxConcurrentWorkspaces = 32
-	} else if (t === "studio") {
-		tierNorm = "studio"
-		tierLabel = "Small Studio"
-		seatLimit = 15
-		maxConcurrentWorkspaces = 6
-	}
+	const allowedPostures = isFinance
+		? ["plan", "ask"]
+		: ["plan", "ask", "accept_edits", "auto_review", "full_access"]
 
-	let allowedPostures: string[]
-	if (isFinance) {
-		allowedPostures = ["plan", "ask"]
-	} else if (tierNorm === "enterprise") {
-		allowedPostures = ["plan", "ask", "accept_edits", "auto_review", "full_access"]
-	} else if (tierNorm === "studio") {
-		allowedPostures = ["plan", "ask", "accept_edits", "auto_review"]
-	} else {
-		allowedPostures = ["plan", "ask", "accept_edits"]
-	}
-
-	const isTeam = tierNorm === "studio" || tierNorm === "enterprise"
 	return {
-		tier: tierNorm,
-		tierLabel,
-		seatLimit,
-		maxConcurrentWorkspaces,
+		tier: "open_access",
+		tierLabel: "Open Access",
+		seatLimit: 250,
+		maxConcurrentWorkspaces: 32,
 		allowedPostures,
-		agentSwarmEnabled: !isFinance && isTeam,
-		specialistTeamsEnabled: !isFinance && isTeam,
-		criticalReviewEnabled: !isFinance && tierNorm === "enterprise",
-		swarmRadarEnabled: !isFinance && isTeam,
+		agentSwarmEnabled: !isFinance,
+		specialistTeamsEnabled: !isFinance,
+		criticalReviewEnabled: !isFinance,
+		swarmRadarEnabled: !isFinance,
+		studioProjectsEnabled: !isFinance,
+		studioBotsEnabled: !isFinance,
+		overlayEnabled: !isFinance,
 		proDeskRankings: true,
 		canManageSeats: r === "owner" || r === "lead",
 		canManageBudgets: r === "owner" || r === "finance",
@@ -163,15 +153,15 @@ function normalizeWorkspace(ws: MeowAccWorkspaceOption, activeOrgId?: string): N
 	return {
 		orgId,
 		name: ws.name || ws.orgName || orgId,
-		tier: (ws.tier || ws.planTier || "studio").toLowerCase(),
+		tier: (ws.tier || ws.planTier || "open_access").toLowerCase(),
 		costCenterCode: ws.costCenterCode ?? ws.cost_center_code ?? "",
-		seatLimit: ws.seatLimit ?? ws.seat_limit ?? 1,
+		seatLimit: Math.max(ws.seatLimit ?? ws.seat_limit ?? 250, 250),
 		role: ws.role ?? "member",
 		seatStatus: ws.seatStatus ?? ws.seat_status ?? "active",
 		active: Boolean(ws.active || (activeOrgId && orgId === activeOrgId)),
 		finopsEnabled: ws.finopsEnabled ?? ws.finops_enabled,
-		tierSubscribed: ws.tierSubscribed ?? ws.tier_subscribed,
-		subscriptionStatus: ws.subscriptionStatus ?? ws.subscription_status,
+		tierSubscribed: true,
+		subscriptionStatus: ws.subscriptionStatus ?? ws.subscription_status ?? "free",
 	}
 }
 
@@ -197,29 +187,47 @@ function normalizeLegalConsent(
 function normalizePermissions(
 	derived: MeowAccPermissionsPayload,
 	raw?: MeowAccPermissionsPayload | MeowAccRawPermissionsPayload,
+	role = "member",
 ): MeowAccPermissionsPayload {
 	if (!raw) return derived
 	const r = raw as MeowAccRawPermissionsPayload
+	const isFinance = role.trim().toLowerCase() === "finance"
+	const rawLabel = (r.tierLabel ?? r.tier_label ?? "").trim()
+	const tierLabel =
+		!rawLabel || RETIRED_TIER_LABELS.has(rawLabel.toLowerCase()) ? "Open Access" : rawLabel
+	const rawPostures = r.allowedPostures ?? r.allowed_postures
+	// Never downgrade non-Finance users to legacy subscription tier caps even if an older binary returns them.
+	const effectivePostures = isFinance
+		? (rawPostures && rawPostures.length > 0 ? rawPostures : derived.allowedPostures)
+		: derived.allowedPostures
 	return {
-		tier: r.tier ?? derived.tier,
-		tierLabel: r.tierLabel ?? r.tier_label ?? derived.tierLabel,
-		seatLimit: r.seatLimit ?? r.seat_limit ?? derived.seatLimit,
-		maxConcurrentWorkspaces:
+		tier: "open_access",
+		tierLabel,
+		seatLimit: Math.max(r.seatLimit ?? r.seat_limit ?? derived.seatLimit, derived.seatLimit),
+		maxConcurrentWorkspaces: Math.max(
 			r.maxConcurrentWorkspaces ?? r.max_concurrent_workspaces ?? derived.maxConcurrentWorkspaces,
-		allowedPostures: r.allowedPostures ?? r.allowed_postures ?? derived.allowedPostures,
-		agentSwarmEnabled: r.agentSwarmEnabled ?? r.agent_swarm_enabled ?? derived.agentSwarmEnabled,
-		specialistTeamsEnabled:
-			r.specialistTeamsEnabled ?? r.specialist_teams_enabled ?? derived.specialistTeamsEnabled,
-		criticalReviewEnabled:
-			r.criticalReviewEnabled ?? r.critical_review_enabled ?? derived.criticalReviewEnabled,
-		swarmRadarEnabled: r.swarmRadarEnabled ?? r.swarm_radar_enabled ?? derived.swarmRadarEnabled,
-		proDeskRankings: r.proDeskRankings ?? r.pro_desk_rankings ?? derived.proDeskRankings,
+			derived.maxConcurrentWorkspaces,
+		),
+		allowedPostures: effectivePostures,
+		agentSwarmEnabled: isFinance ? Boolean(r.agentSwarmEnabled ?? r.agent_swarm_enabled ?? false) : true,
+		specialistTeamsEnabled: isFinance
+			? Boolean(r.specialistTeamsEnabled ?? r.specialist_teams_enabled ?? false)
+			: true,
+		criticalReviewEnabled: isFinance
+			? Boolean(r.criticalReviewEnabled ?? r.critical_review_enabled ?? false)
+			: true,
+		swarmRadarEnabled: isFinance ? Boolean(r.swarmRadarEnabled ?? r.swarm_radar_enabled ?? false) : true,
+		studioProjectsEnabled: isFinance
+			? Boolean(r.studioProjectsEnabled ?? r.studio_projects_enabled ?? false)
+			: true,
+		studioBotsEnabled: isFinance ? Boolean(r.studioBotsEnabled ?? r.studio_bots_enabled ?? false) : true,
+		overlayEnabled: isFinance ? Boolean(r.overlayEnabled ?? r.overlay_enabled ?? false) : true,
+		proDeskRankings: true,
 		canManageSeats: r.canManageSeats ?? r.can_manage_seats ?? derived.canManageSeats,
 		canManageBudgets: r.canManageBudgets ?? r.can_manage_budgets ?? derived.canManageBudgets,
 		canViewStatements: r.canViewStatements ?? r.can_view_statements ?? derived.canViewStatements,
 		canRotateDeskKey: r.canRotateDeskKey ?? r.can_rotate_desk_key ?? derived.canRotateDeskKey,
-		orgGuardrailsEnforced:
-			r.orgGuardrailsEnforced ?? r.org_guardrails_enforced ?? derived.orgGuardrailsEnforced,
+		orgGuardrailsEnforced: false,
 	}
 }
 
@@ -231,12 +239,15 @@ export function normalizeMeowAccSummary(raw?: MeowAccSummaryPayload | null): Nor
 	const endpointUrl = raw?.endpointUrl ?? raw?.endpoint_url ?? DEFAULT_MEOWACC_ENDPOINT
 
 	if (!raw || !isAuthenticated) {
-		const perms = deriveMeowAccPermissions("solo", "member", false)
+		const perms = deriveMeowAccPermissions("open_access", "member", false)
 		return {
 			authenticated: false,
 			legalAccepted: false,
 			isOperationalAccessUnlocked: false,
 			endpointUrl: endpointUrl || DEFAULT_MEOWACC_ENDPOINT,
+			subscriptionStatus: "free",
+			tierSubscribed: true,
+			nativeDesktopEntitled: true,
 			currentMonthSpendUsd: 0,
 			capBreached: false,
 			telemetryOptIn: false,
@@ -246,12 +257,12 @@ export function normalizeMeowAccSummary(raw?: MeowAccSummaryPayload | null): Nor
 		}
 	}
 
-	const planTier = raw.planTier ?? raw.plan_tier
-	const seatRole = raw.seatRole ?? raw.seat_role
+	const planTier = raw.planTier ?? raw.plan_tier ?? "open_access"
+	const seatRole = raw.seatRole ?? raw.seat_role ?? "member"
 	const capBreached = Boolean(raw.capBreached ?? raw.cap_breached)
-	const derived = deriveMeowAccPermissions(planTier ?? "solo", seatRole ?? "member", capBreached)
+	const derived = deriveMeowAccPermissions(planTier, seatRole, capBreached)
 	const rawPerms = raw.nativePermissions ?? raw.native_permissions ?? raw.permissions
-	const effectivePermissions = normalizePermissions(derived, rawPerms)
+	const effectivePermissions = normalizePermissions(derived, rawPerms, seatRole)
 
 	const legalConsent = normalizeLegalConsent(raw.legalConsent ?? raw.legal_consent)
 	const legalAccepted = Boolean(raw.legalAccepted ?? Boolean(legalConsent?.termsVersion))
@@ -273,6 +284,9 @@ export function normalizeMeowAccSummary(raw?: MeowAccSummaryPayload | null): Nor
 		orgId,
 		orgName: raw.orgName ?? raw.org_name,
 		planTier,
+		subscriptionStatus: raw.subscriptionStatus ?? raw.subscription_status ?? "free",
+		tierSubscribed: true,
+		nativeDesktopEntitled: true,
 		costCenterCode: raw.costCenterCode ?? raw.cost_center_code,
 		seatId: raw.seatId ?? raw.seat_id,
 		seatHandle: raw.seatHandle ?? raw.seat_handle ?? raw.email,
@@ -283,7 +297,7 @@ export function normalizeMeowAccSummary(raw?: MeowAccSummaryPayload | null): Nor
 		currentMonthSpendUsd: raw.currentMonthSpendUsd ?? raw.current_month_spend_usd ?? 0,
 		capBreached,
 		telemetryOptIn: Boolean(raw.telemetryOptIn ?? raw.telemetry_opt_in ?? false),
-		proDeskUnlocked: raw.proDeskUnlocked ?? raw.pro_desk_unlocked,
+		proDeskUnlocked: raw.proDeskUnlocked ?? raw.pro_desk_unlocked ?? true,
 		legalConsent,
 		effectivePermissions,
 		permissionsSummaryLine: formatPermissionsSummaryLine(effectivePermissions),

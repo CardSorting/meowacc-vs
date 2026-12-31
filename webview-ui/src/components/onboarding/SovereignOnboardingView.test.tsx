@@ -86,7 +86,6 @@ describe("SovereignOnboardingView", () => {
 		fireEvent.change(screen.getByTestId("onboarding-meowacc-password"), { target: { value: "secret" } })
 		fireEvent.change(screen.getByTestId("onboarding-meowacc-displayname"), { target: { value: "Pilot" } })
 		fireEvent.change(screen.getByTestId("onboarding-meowacc-workspacename"), { target: { value: "Alpha" } })
-		fireEvent.change(screen.getByTestId("onboarding-meowacc-tier"), { target: { value: "studio" } })
 		fireEvent.click(screen.getByTestId("onboarding-meowacc-terms"))
 		fireEvent.click(screen.getByTestId("onboarding-meowacc-privacy"))
 		fireEvent.click(screen.getByTestId("onboarding-meowacc-telemetry"))
@@ -95,7 +94,6 @@ describe("SovereignOnboardingView", () => {
 		await waitFor(() => expect(meowSpy).toHaveBeenCalledTimes(1))
 		expect(meowSpy.mock.calls[0]![0].email).toBe("pilot@meowacc.dev")
 		expect(meowSpy.mock.calls[0]![0].mode).toBe("signup")
-		expect(meowSpy.mock.calls[0]![0].tier).toBe("studio")
 		expect(meowSpy.mock.calls[0]![0].acceptTerms).toBe(true)
 
 		const deviceSpy = vi.spyOn(RuntimeServiceClient, "startMeowAccDeviceFlow").mockResolvedValue({

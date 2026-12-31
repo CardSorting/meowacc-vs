@@ -1,5 +1,19 @@
 // [LAYER: PLUMBING]
+import * as os from "node:os"
 import { name, version } from "../../package.json"
+
+export function detectOsFamily(): string {
+	const p = os.platform()
+	if (p === "darwin") return "macos"
+	if (p === "win32") return "windows"
+	return p
+}
+
+export function detectArch(): string {
+	const a = os.arch()
+	if (a === "x64") return "x86_64"
+	return a
+}
 
 const prefix = "meowacc"
 

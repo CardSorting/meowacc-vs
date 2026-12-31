@@ -5,6 +5,7 @@ import {
 	fetchCreditWatchUnified,
 	fetchHarnessTrendsUnified,
 	fetchMeowAccEntitlementUnified,
+	fetchPersonalInsightsUnified,
 	signOutMeowAccUnified,
 	switchMeowAccWorkspaceUnified,
 	syncTelemetryOptInUnified,
@@ -12,6 +13,7 @@ import {
 import { normalizeProviderId, normalizeWebviewProviderId } from "@core/controller/providerMapping"
 import type { IController } from "@core/controller/types"
 import { normalizeMeowAccSummary } from "@core/runtime/meowaccSession"
+import { flushTelemetryOutbox, getTelemetrySyncStats } from "@core/runtime/meowaccTelemetrySync"
 import { getDomainLogger } from "@domain/interfaces/index"
 import type { RpcContext } from "@domain/rpc-types"
 import type { MeowAccSummaryPayload } from "@domain/runtime-types"
@@ -244,6 +246,7 @@ export async function signInMeowAcc(
 		})
 
 		const normalized = await controller.applyMeowAccSummary(summary)
+		await flushTelemetryOutbox(controller.storage, { signal: context?.signal }).catch(() => undefined)
 		return RuntimeJsonResponse.create({ ok: true, json: JSON.stringify(normalized) })
 	} catch (error) {
 		return RuntimeJsonResponse.create({
@@ -265,6 +268,7 @@ export async function getExecutionTelemetry(
 
 	let creditWatch: unknown = null
 	let harnessTrends: unknown = null
+	let personalInsights: unknown = null
 
 	const meowacc =
 		(await fetchMeowAccEntitlementUnified(controller, { sync: false, signal: context?.signal }).catch(() => null)) ?? null
@@ -273,14 +277,16 @@ export async function getExecutionTelemetry(
 	const legalAccepted = Boolean(normalizedMeow.legalAccepted || globalAll.legalAccepted)
 
 	if (normalizedMeow.authenticated) {
-		const [creditRes, trendsRes] = await Promise.allSettled([
+		const [creditRes, trendsRes, insightsRes] = await Promise.allSettled([
 			fetchCreditWatchUnified(controller, { signal: context?.signal }),
 			telemetryOptIn
 				? fetchHarnessTrendsUnified(controller, { signal: context?.signal })
 				: Promise.resolve(null),
+			fetchPersonalInsightsUnified(controller, { days: 30, signal: context?.signal }),
 		])
 		if (creditRes.status === "fulfilled") creditWatch = creditRes.value
 		if (trendsRes.status === "fulfilled") harnessTrends = trendsRes.value
+		if (insightsRes.status === "fulfilled") personalInsights = insightsRes.value
 	}
 
 	return RuntimeJsonResponse.create({
@@ -291,9 +297,11 @@ export async function getExecutionTelemetry(
 			legalAccepted,
 			sessionMetrics,
 			meowacc: normalizedMeow,
+			telemetrySync: getTelemetrySyncStats(controller.storage),
 			chatStorage: controller.storage.chatHistory.getStats(),
 			creditWatch,
 			harnessTrends,
+			personalInsights,
 		}),
 	})
 }
@@ -306,12 +314,16 @@ export async function setTelemetryOptIn(
 	const telemetryOptIn = Boolean(request.value)
 	await controller.updatePersistedSettings({ telemetryOptIn })
 	const syncRes = await syncTelemetryOptInUnified(controller, telemetryOptIn, context?.signal)
+	if (telemetryOptIn) {
+		await flushTelemetryOutbox(controller.storage, { signal: context?.signal }).catch(() => undefined)
+	}
 	await controller.emitTelemetryUpdated()
 	return RuntimeJsonResponse.create({
 		ok: true,
 		json: JSON.stringify({
 			telemetryOptIn,
 			syncedWithMeowAcc: syncRes.syncedWithMeowAcc,
+			telemetrySync: getTelemetrySyncStats(controller.storage),
 			...(syncRes.syncError ? { syncError: syncRes.syncError } : {}),
 		}),
 	})
@@ -372,6 +384,7 @@ export async function syncMeowAccEntitlement(
 			})
 		}
 		const normalized = await controller.applyMeowAccSummary(summary)
+		await flushTelemetryOutbox(controller.storage, { signal: context?.signal }).catch(() => undefined)
 		return RuntimeJsonResponse.create({ ok: true, json: JSON.stringify(normalized) })
 	} catch (error) {
 		return RuntimeJsonResponse.create({
@@ -390,6 +403,7 @@ export async function switchMeowAccWorkspace(
 	try {
 		const summary = await switchMeowAccWorkspaceUnified(controller, request.value, context?.signal)
 		const normalized = await controller.applyMeowAccSummary(summary)
+		await flushTelemetryOutbox(controller.storage, { signal: context?.signal }).catch(() => undefined)
 		return RuntimeJsonResponse.create({ ok: true, json: JSON.stringify(normalized) })
 	} catch (error) {
 		return RuntimeJsonResponse.create({
