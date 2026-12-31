@@ -181,6 +181,60 @@ function buildRustTarget(repoDir, platform, fullLto = false) {
 	}
 }
 
+function readRuntimeVersion(repoDir) {
+	try {
+		const raw = fs.readFileSync(path.join(repoDir, "Cargo.toml"), "utf8")
+		const m = raw.match(/^\s*version\s*=\s*"([^"]+)"/m)
+		return m?.[1] || "unknown"
+	} catch {
+		return "unknown"
+	}
+}
+
+function tryCodesignMacBinary(binPath) {
+	if (process.platform !== "darwin") {
+		return false
+	}
+	const signId =
+		process.env.MEOWACC_SIGN_ID ||
+		process.env.HEAV3NS_SIGN_ID ||
+		"Developer ID Application: BRIGHTMINDS LLC (C35F6CCNLU)"
+	try {
+		execFileSync("codesign", ["--force", "--sign", signId, "--options", "runtime", "--timestamp", binPath], {
+			stdio: "pipe",
+		})
+		execFileSync("codesign", ["--verify", "--strict", binPath], { stdio: "pipe" })
+		console.log(`  [codesign] Signed & verified ${path.basename(binPath)} (${signId})`)
+		return true
+	} catch {
+		console.warn(`  [codesign] Skipped (identity unavailable): ${path.basename(binPath)}`)
+		return false
+	}
+}
+
+function verifyVsixContents(vsixPath, expectedBinaryName) {
+	const listing = execFileSync("unzip", ["-Z1", vsixPath], { encoding: "utf8" })
+	const entries = new Set(listing.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))
+	const required = [
+		"extension/package.json",
+		"extension/dist/extension.js",
+		"extension/webview-ui/build/index.html",
+		`extension/bin/${expectedBinaryName}`,
+	]
+	for (const req of required) {
+		if (!entries.has(req)) {
+			throw new Error(`VSIX verification failed for ${path.basename(vsixPath)}: missing required entry '${req}'`)
+		}
+	}
+	const forbiddenBinary = expectedBinaryName === "heav3ns-micro.exe" ? "heav3ns-micro" : "heav3ns-micro.exe"
+	if (entries.has(`extension/bin/${forbiddenBinary}`)) {
+		throw new Error(
+			`VSIX verification failed for ${path.basename(vsixPath)}: contains wrong-platform binary 'extension/bin/${forbiddenBinary}'`,
+		)
+	}
+	console.log(`  [verify] ${path.basename(vsixPath)} OK (${entries.size} entries, bin/${expectedBinaryName} present)`)
+}
+
 function clearBinDir() {
 	fs.mkdirSync(BIN_DIR, { recursive: true })
 	for (const name of ["heav3ns-micro", "heav3ns-micro.exe"]) {
@@ -327,6 +381,7 @@ function main() {
 			"Could not locate HEAV3NS-MICRO repository. Set HEAV3NS_MICRO_DIR or place it alongside MEOWACC-VS.",
 		)
 	}
+	const runtimeVersion = readRuntimeVersion(repoDir)
 
 	if (!args.skipBuild) {
 		console.log("==> Building extension & webview (npm run build:prod)...")
@@ -364,6 +419,7 @@ function main() {
 			if (!platform.isWindows) {
 				fs.chmodSync(stagedBin, 0o755)
 			}
+			const signed = platform.vsixTarget.startsWith("darwin-") ? tryCodesignMacBinary(stagedBin) : false
 
 			const vsixFilename = `${name}-${version}-${platform.vsixTarget}.vsix`
 			const vscodeTargetDir = path.join(outDir, "vscode-marketplace", platform.vsixTarget)
@@ -388,6 +444,7 @@ function main() {
 
 			console.log(`==> Packaging ${vsixFilename}...`)
 			execFileSync("vsce", vsceArgs, { cwd: ROOT_DIR, stdio: "inherit" })
+			verifyVsixContents(vscodeVsixPath, platform.binaryName)
 			copyOrLink(vscodeVsixPath, openvsxVsixPath)
 
 			const stat = fs.statSync(vscodeVsixPath)
@@ -397,6 +454,8 @@ function main() {
 				target: platform.vsixTarget,
 				rustTarget: platform.rustTarget,
 				binaryName: platform.binaryName,
+				runtimeVersion,
+				codesigned: signed,
 				filename: vsixFilename,
 				vscodePath: `vscode-marketplace/${platform.vsixTarget}/${vsixFilename}`,
 				openVsxPath: `open-vsx/${platform.vsixTarget}/${vsixFilename}`,
@@ -427,6 +486,7 @@ function main() {
 				name,
 				publisher: pkg.publisher,
 				version,
+				runtimeVersion,
 				generatedAt: new Date().toISOString(),
 				marketplaces: {
 					vscode: "vscode-marketplace",
