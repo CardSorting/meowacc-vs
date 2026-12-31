@@ -380,14 +380,12 @@ enum ApiProvider {
   MINIMAX = 36;
   HICAP = 37;
   AIHUBMIX = 38;
-  NOUSRESEARCH = 39;
+  reserved 39, 44, 45;
   OPENAI_CODEX = 40;
   CLOUDFLARE = 41;
   GOOGLE_PERSONAL = 42;
   CLAUDE_SUBSCRIPTION_DIRECTSDK = 43;
-  // Removed provider; tag retained as deprecated for protobuf wire compatibility.
-  CLINE_PASS = 44 [deprecated = true];
-  OPENCODE = 45;
+  XAI_AUTH = 46;
 }
 
 enum ApiFormat {
@@ -524,16 +522,14 @@ message ModelsApiConfiguration {
   optional string aihubmix_api_key = 82;
   optional string aihubmix_base_url = 83;
   optional string aihubmix_app_code = 84;
-  optional string nous_research_api_key = 85;
+  reserved 85, 87 to 90, 96;
   optional bool azure_identity = 86;
-  reserved 87 to 90;
   optional string cloudflare_account_id = 91;
   optional string cloudflare_api_token = 92;
   // Legacy external-plugin path; retained on the wire and ignored because LUMI now bundles the transport.
   optional string claude_subscription_direct_sdk_plugin_dir = 93;
   optional string claude_subscription_direct_sdk_python_path = 94;
   optional string claude_subscription_direct_sdk_command = 95;
-  optional string cline_api_key = 96;
 
   // Plan mode configurations
   optional ApiProvider plan_mode_api_provider = 100;
@@ -574,15 +570,10 @@ message ModelsApiConfiguration {
   optional OpenRouterModelInfo plan_mode_hicap_model_info = 135;
   optional string plan_mode_aihubmix_model_id = 136;
   optional OpenAiCompatibleModelInfo plan_mode_aihubmix_model_info = 137;
-  optional string plan_mode_nous_research_model_id = 138;
+  reserved 138, 142 to 146;
   optional string gemini_plan_mode_thinking_level = 139;
   optional string plan_mode_dietcode_model_id = 140;
   optional OpenRouterModelInfo plan_mode_dietcode_model_info = 141;
-  optional string plan_mode_cline_pass_model_id = 142;
-  optional OpenRouterModelInfo plan_mode_cline_pass_model_info = 143;
-  optional OpenRouterModelInfo plan_mode_nous_research_model_info = 144;
-  optional string plan_mode_opencode_model_id = 145;
-  optional OpenRouterModelInfo plan_mode_opencode_model_info = 146;
 
   // Act mode configurations
   optional ApiProvider act_mode_api_provider = 200;
@@ -623,13 +614,8 @@ message ModelsApiConfiguration {
   optional OpenRouterModelInfo act_mode_hicap_model_info = 235;
   optional string act_mode_aihubmix_model_id = 236;
   optional OpenAiCompatibleModelInfo act_mode_aihubmix_model_info = 237;
-  optional string act_mode_nous_research_model_id = 238;
+  reserved 238, 242 to 246;
   optional string gemini_act_mode_thinking_level = 239;
   optional string act_mode_dietcode_model_id = 240;
   optional OpenRouterModelInfo act_mode_dietcode_model_info = 241;
-  optional string act_mode_cline_pass_model_id = 242;
-  optional OpenRouterModelInfo act_mode_cline_pass_model_info = 243;
-  optional OpenRouterModelInfo act_mode_nous_research_model_info = 244;
-  optional string act_mode_opencode_model_id = 245;
-  optional OpenRouterModelInfo act_mode_opencode_model_info = 246;
 }

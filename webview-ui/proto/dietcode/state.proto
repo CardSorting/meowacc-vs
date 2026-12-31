@@ -79,18 +79,15 @@ message Secrets {
   optional string minimax_api_key = 36;
   optional string hicap_api_key = 37;
   optional string aihubmix_api_key = 38;
-  optional string nous_research_api_key = 39;
+  reserved 39, 53, 96, 97;
   optional string remote_lite_llm_api_key = 40;
   optional string oca_api_key = 41;
   optional string oca_refresh_token = 42;
   optional string mcp_o_auth_secrets = 43;
   optional string dietcode_api_key = 44;
   optional string cloudflare_api_token = 50;
-  reserved 53;
   optional string vertex_api_key = 58;
   optional string openai_codex_oauth_credentials = 95;
-  optional string cline_api_key = 96;
-  optional string opencode_oauth_credentials = 97;
 }
 
 // NOTE: Add new fields under API_HANDLER_SETTINGS_FIELDS or USER_SETTINGS_FIELDS
@@ -103,13 +100,12 @@ message Settings {
   optional string plan_mode_reasoning_effort = 47;
   optional string plan_mode_open_router_model_id = 52;
   optional OpenRouterModelInfo plan_mode_open_router_model_info = 53;
-  optional string plan_mode_nous_research_model_id = 81;
+  reserved 81, 121;
   optional string act_mode_api_model_id = 84;
   optional int64 act_mode_thinking_budget_tokens = 85;
   optional string act_mode_reasoning_effort = 87;
   optional string act_mode_open_router_model_id = 92;
   optional OpenRouterModelInfo act_mode_open_router_model_info = 93;
-  optional string act_mode_nous_research_model_id = 121;
   optional ApiProvider plan_mode_api_provider = 124;
   optional ApiProvider act_mode_api_provider = 125;
   optional AutoApprovalSettings auto_approval_settings = 128;
@@ -253,16 +249,7 @@ message Settings {
   optional bool sap_ai_core_use_orchestration_mode = 326;
   optional string sap_ai_resource_group = 327;
   optional string zai_api_line = 328;
-  optional OpenRouterModelInfo plan_mode_nous_research_model_info = 329;
-  optional string plan_mode_cline_pass_model_id = 330;
-  optional OpenRouterModelInfo plan_mode_cline_pass_model_info = 331;
-  optional OpenRouterModelInfo act_mode_nous_research_model_info = 332;
-  optional string act_mode_cline_pass_model_id = 333;
-  optional OpenRouterModelInfo act_mode_cline_pass_model_info = 334;
-  optional OpenRouterModelInfo plan_mode_opencode_model_info = 335;
-  optional string plan_mode_opencode_model_id = 336;
-  optional OpenRouterModelInfo act_mode_opencode_model_info = 337;
-  optional string act_mode_opencode_model_id = 338;
+  reserved 329 to 338;
   optional bool agent_swarm_enabled = 339;
   optional bool agent_swarm_critical_completion_review_enabled = 340;
   optional bool agent_swarm_hierarchical_defer_enabled = 341;

@@ -7,12 +7,10 @@ import {
 	cloudflareDefaultModelId,
 	cloudflareModels,
 	ModelInfo,
-	nousResearchDefaultModelId,
-	nousResearchModels,
-	opencodeDefaultModelId,
-	opencodeModels,
 	openRouterDefaultModelId,
 	openRouterDefaultModelInfo,
+	xaiAuthDefaultModelId,
+	xaiAuthModels,
 } from "@shared/api"
 import { Mode } from "@shared/storage/types"
 import * as reasoningSupport from "@shared/utils/reasoning-support"
@@ -48,15 +46,11 @@ export function normalizeApiConfiguration(
 		(currentMode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider) || "openrouter"
 	const aliases: Record<string, ApiProvider> = {
 		"claude-code": "claude-subscription-directsdk-experimental",
-		nous: "nousResearch",
-		nousresearch: "nousResearch",
-		"nous-research": "nousResearch",
-		nous_research: "nousResearch",
-		"nous-portal": "nousResearch",
-		opencode: "opencode",
-		"opencode-go": "opencode",
-		"opencode-zen": "opencode",
-		"opencode-console": "opencode",
+		"xai-oauth": "xai-auth",
+		xai_oauth: "xai-auth",
+		"grok-oauth": "xai-auth",
+		"grok-subscription": "xai-auth",
+		supergrok: "xai-auth",
 	}
 	const provider = aliases[storedProvider.trim().toLowerCase()] || (storedProvider as ApiProvider)
 
@@ -68,7 +62,12 @@ export function normalizeApiConfiguration(
 		if (modelId && modelId in models) {
 			selectedModelId = modelId
 			selectedModelInfo = models[modelId]
-		} else if (modelId && (provider === "openai-codex" || provider === "claude-subscription-directsdk-experimental")) {
+		} else if (
+			modelId &&
+			(provider === "openai-codex" ||
+				provider === "xai-auth" ||
+				provider === "claude-subscription-directsdk-experimental")
+		) {
 			selectedModelId = modelId
 			selectedModelInfo = models[defaultId]
 		} else {
@@ -97,6 +96,8 @@ export function normalizeApiConfiguration(
 					outputPrice: 0,
 				},
 			}
+		case "xai-auth":
+			return getProviderData(xaiAuthModels, xaiAuthDefaultModelId)
 		case "cloudflare":
 			return getProviderData(cloudflareModels, cloudflareDefaultModelId)
 		case "claude-subscription-directsdk-experimental":
@@ -112,32 +113,6 @@ export function normalizeApiConfiguration(
 				selectedProvider: provider,
 				selectedModelId: openRouterModelId || openRouterDefaultModelId,
 				selectedModelInfo: openRouterModelInfo || openRouterDefaultModelInfo,
-			}
-		}
-		case "nousResearch": {
-			const nousResearchModelId =
-				currentMode === "plan"
-					? apiConfiguration?.planModeNousResearchModelId
-					: apiConfiguration?.actModeNousResearchModelId
-			return {
-				selectedProvider: provider,
-				selectedModelId: nousResearchModelId || nousResearchDefaultModelId,
-				selectedModelInfo:
-					nousResearchModelId && nousResearchModelId in nousResearchModels
-						? nousResearchModels[nousResearchModelId as keyof typeof nousResearchModels]
-						: nousResearchModels[nousResearchDefaultModelId],
-			}
-		}
-		case "opencode": {
-			const opencodeModelId =
-				currentMode === "plan" ? apiConfiguration?.planModeOpencodeModelId : apiConfiguration?.actModeOpencodeModelId
-			return {
-				selectedProvider: provider,
-				selectedModelId: opencodeModelId || opencodeDefaultModelId,
-				selectedModelInfo:
-					opencodeModelId && opencodeModelId in opencodeModels
-						? opencodeModels[opencodeModelId as keyof typeof opencodeModels]
-						: opencodeModels[opencodeDefaultModelId],
 			}
 		}
 		default:
@@ -156,11 +131,6 @@ export function getModeSpecificFields(apiConfiguration: ApiConfiguration | undef
 	return {
 		apiModelId: mode === "plan" ? apiConfiguration?.planModeApiModelId : apiConfiguration?.actModeApiModelId,
 		apiProvider: mode === "plan" ? apiConfiguration?.planModeApiProvider : apiConfiguration?.actModeApiProvider,
-		opencodeModelId: mode === "plan" ? apiConfiguration?.planModeOpencodeModelId : apiConfiguration?.actModeOpencodeModelId,
-		opencodeModelInfo:
-			mode === "plan" ? apiConfiguration?.planModeOpencodeModelInfo : apiConfiguration?.actModeOpencodeModelInfo,
-		nousResearchModelId:
-			mode === "plan" ? apiConfiguration?.planModeNousResearchModelId : apiConfiguration?.actModeNousResearchModelId,
 		openRouterModelId:
 			mode === "plan" ? apiConfiguration?.planModeOpenRouterModelId : apiConfiguration?.actModeOpenRouterModelId,
 		openRouterModelInfo:
@@ -206,16 +176,6 @@ export async function syncModeConfigurations(
 			updates.actModeOpenRouterModelId = sourceFields.openRouterModelId
 			updates.planModeOpenRouterModelInfo = sourceFields.openRouterModelInfo
 			updates.actModeOpenRouterModelInfo = sourceFields.openRouterModelInfo
-			break
-		case "nousResearch":
-			updates.planModeNousResearchModelId = sourceFields.nousResearchModelId
-			updates.actModeNousResearchModelId = sourceFields.nousResearchModelId
-			break
-		case "opencode":
-			updates.planModeOpencodeModelId = sourceFields.opencodeModelId
-			updates.actModeOpencodeModelId = sourceFields.opencodeModelId
-			updates.planModeOpencodeModelInfo = sourceFields.opencodeModelInfo
-			updates.actModeOpencodeModelInfo = sourceFields.opencodeModelInfo
 			break
 		default:
 			updates.planModeApiModelId = sourceFields.apiModelId

@@ -72,18 +72,16 @@ function convertApiProviderToProto(provider: string | undefined): ProtoApiProvid
 	switch (provider) {
 		case "openrouter":
 			return ProtoApiProvider.OPENROUTER
-		case "nousResearch":
-			return ProtoApiProvider.NOUSRESEARCH
 		case "openai-codex":
 			return ProtoApiProvider.OPENAI_CODEX
+		case "xai-auth":
+			return ProtoApiProvider.XAI_AUTH
 		case "claude-code":
 			return ProtoApiProvider.CLAUDE_SUBSCRIPTION_DIRECTSDK
 		case "claude-subscription-directsdk-experimental":
 			return ProtoApiProvider.CLAUDE_SUBSCRIPTION_DIRECTSDK
 		case "cloudflare":
 			return ProtoApiProvider.CLOUDFLARE
-		case "opencode":
-			return ProtoApiProvider.OPENCODE
 		default:
 			return ProtoApiProvider.OPENROUTER
 	}
@@ -94,18 +92,16 @@ function convertProtoToApiProvider(provider: ProtoApiProvider): ApiProvider {
 	switch (provider) {
 		case ProtoApiProvider.OPENROUTER:
 			return "openrouter"
-		case ProtoApiProvider.NOUSRESEARCH:
-			return "nousResearch"
 		case ProtoApiProvider.OPENAI_CODEX:
 			return "openai-codex"
+		case ProtoApiProvider.XAI_AUTH:
+			return "xai-auth"
 		case ProtoApiProvider.CLAUDE_CODE:
 			return "claude-subscription-directsdk-experimental"
 		case ProtoApiProvider.CLAUDE_SUBSCRIPTION_DIRECTSDK:
 			return "claude-subscription-directsdk-experimental"
 		case ProtoApiProvider.CLOUDFLARE:
 			return "cloudflare"
-		case ProtoApiProvider.OPENCODE:
-			return "opencode"
 		default:
 			return "openrouter"
 	}
@@ -121,7 +117,6 @@ export function convertApiConfigurationToProto(config: ApiConfiguration): ProtoA
 		openAiHeaders: config.openAiHeaders || {},
 		openRouterApiKey: config.openRouterApiKey,
 		openRouterProviderSorting: config.openRouterProviderSorting,
-		nousResearchApiKey: config.nousResearchApiKey,
 		cloudflareAccountId: config.cloudflareAccountId,
 		cloudflareApiToken: config.cloudflareApiToken,
 		claudeSubscriptionDirectSdkPythonPath: config.claudeSubscriptionDirectSdkPythonPath,
@@ -134,10 +129,6 @@ export function convertApiConfigurationToProto(config: ApiConfiguration): ProtoA
 		planModeReasoningEffort: config.planModeReasoningEffort,
 		planModeOpenRouterModelId: config.planModeOpenRouterModelId,
 		planModeOpenRouterModelInfo: convertModelInfoToProtoOpenRouter(config.planModeOpenRouterModelInfo),
-		planModeNousResearchModelId: config.planModeNousResearchModelId,
-		planModeNousResearchModelInfo: convertModelInfoToProtoOpenRouter(config.planModeNousResearchModelInfo),
-		planModeOpencodeModelId: config.planModeOpencodeModelId,
-		planModeOpencodeModelInfo: convertModelInfoToProtoOpenRouter(config.planModeOpencodeModelInfo),
 
 		// Act mode configurations
 		actModeApiProvider: config.actModeApiProvider ? convertApiProviderToProto(config.actModeApiProvider) : undefined,
@@ -146,10 +137,6 @@ export function convertApiConfigurationToProto(config: ApiConfiguration): ProtoA
 		actModeReasoningEffort: config.actModeReasoningEffort,
 		actModeOpenRouterModelId: config.actModeOpenRouterModelId,
 		actModeOpenRouterModelInfo: convertModelInfoToProtoOpenRouter(config.actModeOpenRouterModelInfo),
-		actModeNousResearchModelId: config.actModeNousResearchModelId,
-		actModeNousResearchModelInfo: convertModelInfoToProtoOpenRouter(config.actModeNousResearchModelInfo),
-		actModeOpencodeModelId: config.actModeOpencodeModelId,
-		actModeOpencodeModelInfo: convertModelInfoToProtoOpenRouter(config.actModeOpencodeModelInfo),
 	}
 }
 
@@ -163,7 +150,6 @@ export function convertProtoToApiConfiguration(protoConfig: ProtoApiConfiguratio
 		openAiHeaders: Object.keys(protoConfig.openAiHeaders || {}).length > 0 ? protoConfig.openAiHeaders : undefined,
 		openRouterApiKey: protoConfig.openRouterApiKey,
 		openRouterProviderSorting: protoConfig.openRouterProviderSorting,
-		nousResearchApiKey: protoConfig.nousResearchApiKey,
 		cloudflareAccountId: protoConfig.cloudflareAccountId,
 		cloudflareApiToken: protoConfig.cloudflareApiToken,
 		claudeSubscriptionDirectSdkPythonPath: protoConfig.claudeSubscriptionDirectSdkPythonPath,
@@ -179,10 +165,6 @@ export function convertProtoToApiConfiguration(protoConfig: ProtoApiConfiguratio
 		planModeReasoningEffort: protoConfig.planModeReasoningEffort,
 		planModeOpenRouterModelId: protoConfig.planModeOpenRouterModelId,
 		planModeOpenRouterModelInfo: convertProtoToModelInfo(protoConfig.planModeOpenRouterModelInfo),
-		planModeNousResearchModelId: protoConfig.planModeNousResearchModelId,
-		planModeNousResearchModelInfo: convertProtoToModelInfo(protoConfig.planModeNousResearchModelInfo),
-		planModeOpencodeModelId: protoConfig.planModeOpencodeModelId,
-		planModeOpencodeModelInfo: convertProtoToModelInfo(protoConfig.planModeOpencodeModelInfo),
 
 		// Act mode configurations
 		actModeApiProvider:
@@ -192,9 +174,5 @@ export function convertProtoToApiConfiguration(protoConfig: ProtoApiConfiguratio
 		actModeReasoningEffort: protoConfig.actModeReasoningEffort,
 		actModeOpenRouterModelId: protoConfig.actModeOpenRouterModelId,
 		actModeOpenRouterModelInfo: convertProtoToModelInfo(protoConfig.actModeOpenRouterModelInfo),
-		actModeNousResearchModelId: protoConfig.actModeNousResearchModelId,
-		actModeNousResearchModelInfo: convertProtoToModelInfo(protoConfig.actModeNousResearchModelInfo),
-		actModeOpencodeModelId: protoConfig.actModeOpencodeModelId,
-		actModeOpencodeModelInfo: convertProtoToModelInfo(protoConfig.actModeOpencodeModelInfo),
 	}
 }

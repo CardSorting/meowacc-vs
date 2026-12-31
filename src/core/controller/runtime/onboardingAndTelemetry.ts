@@ -77,6 +77,7 @@ export async function getOnboardingStatus(
 	const hasApiKey = hasStoredKeyForProvider(controller, runtimeProvider)
 	const localZeroKey = isZeroKeyLocalProvider(runtimeProvider)
 	const codexAuthenticated = Boolean(globalAll.openAiCodexIsAuthenticated)
+	const xaiAuthAuthenticated = Boolean(globalAll.xaiAuthIsAuthenticated)
 	const meowAuthenticated = Boolean(normalizedMeow.authenticated || globalAll.meowaccAuthenticated)
 	const telemetryOptIn = Boolean(meowacc?.telemetryOptIn ?? globalAll.telemetryOptIn ?? false)
 	const legalAccepted = Boolean(meowacc?.legalAccepted ?? globalAll.legalAccepted ?? false)
@@ -104,8 +105,9 @@ export async function getOnboardingStatus(
 				hasApiKey,
 				localZeroKey,
 				codexAuthenticated,
+				xaiAuthAuthenticated,
 				meowAuthenticated,
-				ready: hasApiKey || localZeroKey || codexAuthenticated || meowAuthenticated,
+				ready: hasApiKey || localZeroKey || codexAuthenticated || xaiAuthAuthenticated || meowAuthenticated,
 			},
 			meowacc: normalizedMeow,
 			deviceFlow: controller.meowaccSession.getDeviceFlow(),

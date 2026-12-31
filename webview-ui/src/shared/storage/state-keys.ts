@@ -218,10 +218,6 @@ const API_HANDLER_SETTINGS_FIELDS = {
 	planModeReasoningEffort: { default: undefined as string | undefined },
 	planModeOpenRouterModelId: { default: undefined as string | undefined },
 	planModeOpenRouterModelInfo: { default: undefined as ModelInfo | undefined },
-	planModeNousResearchModelId: { default: undefined as string | undefined },
-	planModeNousResearchModelInfo: { default: undefined as ModelInfo | undefined },
-	planModeOpencodeModelId: { default: undefined as string | undefined },
-	planModeOpencodeModelInfo: { default: undefined as ModelInfo | undefined },
 	planModeOcaModelId: { default: undefined as string | undefined },
 	planModeOcaModelInfo: { default: undefined as OcaModelInfo | undefined },
 	planModeOcaReasoningEffort: { default: undefined as string | undefined },
@@ -232,10 +228,6 @@ const API_HANDLER_SETTINGS_FIELDS = {
 	actModeReasoningEffort: { default: undefined as string | undefined },
 	actModeOpenRouterModelId: { default: undefined as string | undefined },
 	actModeOpenRouterModelInfo: { default: undefined as ModelInfo | undefined },
-	actModeNousResearchModelId: { default: undefined as string | undefined },
-	actModeNousResearchModelInfo: { default: undefined as ModelInfo | undefined },
-	actModeOpencodeModelId: { default: undefined as string | undefined },
-	actModeOpencodeModelInfo: { default: undefined as ModelInfo | undefined },
 	actModeOcaModelId: { default: undefined as string | undefined },
 	actModeOcaModelInfo: { default: undefined as OcaModelInfo | undefined },
 	actModeOcaReasoningEffort: { default: undefined as string | undefined },
@@ -353,15 +345,12 @@ const SECRETS_KEYS = [
 	"minimaxApiKey",
 	"hicapApiKey",
 	"aihubmixApiKey",
-	"nousResearchApiKey",
-	"clineApiKey",
 	"remoteLiteLlmApiKey",
 	"cloudflareApiToken",
 	"ocaApiKey",
 	"ocaRefreshToken",
 	"mcpOAuthSecrets",
 	"openai-codex-oauth-credentials", // JSON blob containing OAuth tokens for OpenAI Codex (ChatGPT subscription)
-	"opencode-oauth-credentials", // JSON blob containing OAuth tokens for OpenCode Console
 ] as const
 
 // WARNING, these are not ALL of the local state keys in practice. For example, FileContextTracker

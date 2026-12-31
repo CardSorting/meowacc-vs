@@ -365,30 +365,145 @@ export async function refreshClaudeSubscriptionDirectSdkModels(
 	return ProtoString.create({ value: JSON.stringify({ models: [] }) })
 }
 
-export async function getOpencodeStatus(_controller: IController, _request: EmptyRequest): Promise<ProtoString> {
-	return ProtoString.create({ value: JSON.stringify({ authenticated: false }) })
+function extractXaiAuthenticated(payload: unknown): boolean {
+	if (!payload || typeof payload !== "object") return false
+	const record = payload as Record<string, unknown>
+	if (record.active && typeof record.active === "object") return true
+	if (typeof record.active === "string" && record.active.trim().length > 0) return true
+	if (typeof record.activeAccountId === "string" && record.activeAccountId.trim().length > 0) return true
+	if (Array.isArray(record.accounts) && record.accounts.length > 0) return true
+	return record.authenticated === true || record.status === "approved"
 }
 
-export async function refreshOpencodeModels(_controller: IController, _request: EmptyRequest): Promise<ProtoString> {
+export async function getXaiAuthStatus(controller: IController, _request: EmptyRequest): Promise<ProtoString> {
+	const rt = await controller.ensureRuntime()
+	if (!rt) {
+		return ProtoString.create({ value: JSON.stringify({ authenticated: false, accounts: [] }) })
+	}
+	const res = await rt.request<unknown>("xai.accounts", {}).catch(() => ({ authenticated: false, accounts: [] }))
+	const authenticated = extractXaiAuthenticated(res)
+	await controller.updatePersistedSettings({ xaiAuthIsAuthenticated: authenticated })
+	return ProtoString.create({ value: JSON.stringify(res ?? { authenticated, accounts: [] }) })
+}
+
+export async function xaiAuthSignIn(controller: IController, _request: EmptyRequest): Promise<ProtoString> {
+	await controller.updatePersistedSettings({ xaiAuthInProgress: true })
+	try {
+		const rt = await controller.ensureRuntime()
+		if (!rt) {
+			throw new Error("HEAV3NS-MICRO runtime is not running. Start the runtime to sign in with Grok OAuth.")
+		}
+		const res = await rt.request<unknown>("xai.signIn", {})
+		const authenticated = extractXaiAuthenticated(res)
+		await controller.updatePersistedSettings({
+			xaiAuthIsAuthenticated: authenticated,
+			xaiAuthInProgress: false,
+		})
+		return ProtoString.create({ value: JSON.stringify(res ?? { authenticated }) })
+	} finally {
+		await controller.updatePersistedSettings({ xaiAuthInProgress: false })
+	}
+}
+
+export async function xaiAuthCancelSignIn(controller: IController, _request: EmptyRequest): Promise<Empty> {
+	const rt = await controller.ensureRuntime()
+	if (rt) {
+		await rt.request("xai.cancel", {}).catch(() => undefined)
+	}
+	await controller.updatePersistedSettings({ xaiAuthInProgress: false })
+	return Empty.create({})
+}
+
+export async function xaiAuthSignOut(controller: IController, _request: EmptyRequest): Promise<Empty> {
+	const rt = await controller.ensureRuntime()
+	if (rt) {
+		await rt.request("xai.signOut", { all: true }).catch(() => undefined)
+	}
+	await controller.updatePersistedSettings({
+		xaiAuthIsAuthenticated: false,
+		xaiAuthInProgress: false,
+	})
+	return Empty.create({})
+}
+
+export async function xaiAuthImportGrokCli(controller: IController, _request: EmptyRequest): Promise<ProtoString> {
+	const rt = await controller.ensureRuntime()
+	if (!rt) {
+		throw new Error("HEAV3NS-MICRO runtime is not running. Start the runtime to import ~/.grok/auth.json.")
+	}
+	const res = await rt.request<unknown>("xai.importGrokCli", {})
+	const authenticated = extractXaiAuthenticated(res)
+	await controller.updatePersistedSettings({ xaiAuthIsAuthenticated: authenticated })
+	return ProtoString.create({ value: JSON.stringify(res ?? { authenticated }) })
+}
+
+export async function xaiAuthDeviceStart(controller: IController, _request: EmptyRequest): Promise<ProtoString> {
+	await controller.updatePersistedSettings({ xaiAuthInProgress: true })
+	const rt = await controller.ensureRuntime()
+	if (!rt) {
+		await controller.updatePersistedSettings({ xaiAuthInProgress: false })
+		throw new Error("HEAV3NS-MICRO runtime is not running. Start the runtime to use Grok device code sign-in.")
+	}
+	try {
+		const res = await rt.request<unknown>("xai.deviceStart", {})
+		const verificationUri =
+			res && typeof res === "object"
+				? ((res as Record<string, unknown>).verification_uri ?? (res as Record<string, unknown>).verificationUri)
+				: undefined
+		if (typeof verificationUri === "string" && verificationUri.trim()) {
+			await getHostProvider().hostBridge.envClient.openExternal({ value: verificationUri.trim() }).catch(() => undefined)
+		}
+		return ProtoString.create({ value: JSON.stringify(res ?? {}) })
+	} catch (err) {
+		await controller.updatePersistedSettings({ xaiAuthInProgress: false })
+		throw err
+	}
+}
+
+export async function xaiAuthDevicePoll(controller: IController, request: StringRequest): Promise<ProtoString> {
+	const rt = await controller.ensureRuntime()
+	if (!rt) {
+		return ProtoString.create({ value: JSON.stringify({ status: "error", error: "Runtime unavailable" }) })
+	}
+	const res = await rt.request<unknown>("xai.devicePoll", { deviceCode: request.value ?? "" })
+	const approved = extractXaiAuthenticated(res)
+	if (approved) {
+		await controller.updatePersistedSettings({
+			xaiAuthIsAuthenticated: true,
+			xaiAuthInProgress: false,
+		})
+	}
+	return ProtoString.create({ value: JSON.stringify(res ?? {}) })
+}
+
+export async function xaiAuthCompleteRedirect(controller: IController, request: StringRequest): Promise<ProtoString> {
+	const rt = await controller.ensureRuntime()
+	if (!rt) {
+		throw new Error("HEAV3NS-MICRO runtime is not running.")
+	}
+	const res = await rt.request<unknown>("xai.completeRedirect", { redirectUrl: request.value ?? "" })
+	const authenticated = extractXaiAuthenticated(res)
+	await controller.updatePersistedSettings({
+		xaiAuthIsAuthenticated: authenticated,
+		xaiAuthInProgress: false,
+	})
+	return ProtoString.create({ value: JSON.stringify(res ?? { authenticated }) })
+}
+
+export async function refreshXaiAuthModels(controller: IController, _request: EmptyRequest): Promise<ProtoString> {
+	const rt = await controller.ensureRuntime()
+	if (rt) {
+		const res = await rt.request<unknown>("models.discover", { provider: "xai-auth", refresh: true }).catch(() => ({}))
+		return ProtoString.create({ value: JSON.stringify(res ?? {}) })
+	}
 	return ProtoString.create({ value: JSON.stringify({ models: [] }) })
 }
 
-export async function opencodeSignIn(_controller: IController, _request: EmptyRequest): Promise<ProtoString> {
-	return ProtoString.create({ value: JSON.stringify({ started: false }) })
-}
-
-export async function opencodeSignOut(_controller: IController, _request: EmptyRequest): Promise<Empty> {
-	return Empty.create({})
-}
-
-export async function cancelOpencodeSignIn(_controller: IController, _request: EmptyRequest): Promise<Empty> {
-	return Empty.create({})
-}
-
-export async function getOpencodeOrganizations(_controller: IController, _request: EmptyRequest): Promise<ProtoString> {
-	return ProtoString.create({ value: JSON.stringify({ organizations: [] }) })
-}
-
-export async function switchOpencodeOrganization(_controller: IController, _request: StringRequest): Promise<Empty> {
-	return Empty.create({})
+export async function getXaiAuthUsage(controller: IController, _request: EmptyRequest): Promise<ProtoString> {
+	const rt = await controller.ensureRuntime()
+	if (!rt) {
+		return ProtoString.create({ value: JSON.stringify({}) })
+	}
+	const res = await rt.request<unknown>("xai.usage", {}).catch(() => ({}))
+	return ProtoString.create({ value: JSON.stringify(res ?? {}) })
 }

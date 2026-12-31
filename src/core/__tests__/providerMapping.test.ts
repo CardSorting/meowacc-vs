@@ -17,15 +17,19 @@ describe("providerMapping parity", () => {
 		expect(normalizeProviderId(ApiProvider.OPENAI)).toBe("openai")
 		expect(normalizeProviderId(ApiProvider.OPENAI_NATIVE)).toBe("openai")
 		expect(normalizeProviderId(ApiProvider.OPENAI_CODEX)).toBe("openai-codex")
+		expect(normalizeProviderId(ApiProvider.XAI_AUTH)).toBe("xai-auth")
+		expect(normalizeProviderId("grok-oauth")).toBe("xai-auth")
+		expect(normalizeProviderId("supergrok")).toBe("xai-auth")
 		expect(normalizeProviderId(ApiProvider.GEMINI)).toBe("gemini")
 		expect(normalizeProviderId(ApiProvider.DEEPSEEK)).toBe("deepseek")
-		expect(normalizeProviderId(ApiProvider.NOUSRESEARCH)).toBe("nous-research")
-		expect(normalizeProviderId(ApiProvider.CLINE_PASS)).toBeUndefined()
+		expect(normalizeProviderId("nous-research")).toBeUndefined()
+		expect(normalizeProviderId("cline-pass")).toBeUndefined()
+		expect(normalizeProviderId("opencode")).toBeUndefined()
 		expect(normalizeProviderId(ApiProvider.CLOUDFLARE)).toBe("cloudflare")
 		expect(normalizeProviderId(ApiProvider.CLAUDE_SUBSCRIPTION_DIRECTSDK)).toBe(
 			"claude-subscription-directsdk-experimental",
 		)
-		expect(Object.keys(PROTO_PROVIDER_TO_RUNTIME_ID).length).toBeGreaterThanOrEqual(44)
+		expect(Object.keys(PROTO_PROVIDER_TO_RUNTIME_ID).length).toBeGreaterThanOrEqual(42)
 	})
 
 	it("parses string-slug models.list catalogs without undefined keys", () => {
@@ -60,7 +64,7 @@ describe("providerMapping parity", () => {
 	})
 
 	it("normalizes protobuf enums to webview provider strings and resolves provider-specific model IDs", () => {
-		expect(normalizeWebviewProviderId(ApiProvider.NOUSRESEARCH)).toBe("nousResearch")
+		expect(normalizeWebviewProviderId(ApiProvider.XAI_AUTH)).toBe("xai-auth")
 		expect(normalizeWebviewProviderId(ApiProvider.OPENAI_NATIVE)).toBe("openai-native")
 		expect(normalizeWebviewProviderId(ApiProvider.OPENAI_CODEX)).toBe("openai-codex")
 		expect(
@@ -70,8 +74,6 @@ describe("providerMapping parity", () => {
 				"openrouter",
 			),
 		).toBe("anthropic/claude-sonnet-4")
-		expect(
-			resolveSelectedModelId({ planModeNousResearchModelId: "hermes-3" }, "plan", "nousResearch"),
-		).toBe("hermes-3")
+		expect(resolveSelectedModelId({ planModeApiModelId: "grok-4.6" }, "plan", "xai-auth")).toBe("grok-4.6")
 	})
 })

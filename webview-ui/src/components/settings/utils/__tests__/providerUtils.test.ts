@@ -8,31 +8,27 @@ describe("provider mode settings", () => {
 		const planModelInfo: ModelInfo = { contextWindow: 128000, supportsImages: true, supportsPromptCache: false }
 		const config: ApiConfiguration = {
 			planModeApiProvider: "openrouter",
-			actModeApiProvider: "opencode",
+			actModeApiProvider: "xai-auth",
+			planModeApiModelId: "grok-4.6",
+			actModeApiModelId: "grok-4.7",
 			planModeOpenRouterModelId: "anthropic/claude-sonnet-4",
 			actModeOpenRouterModelId: "openai/gpt-4.1",
 			planModeOpenRouterModelInfo: planModelInfo,
-			planModeOpencodeModelId: "opencode-plan",
-			actModeOpencodeModelId: "opencode-act",
-			planModeNousResearchModelId: "hermes-plan",
-			actModeNousResearchModelId: "hermes-act",
 			planModeThinkingBudgetTokens: 4096,
 			actModeThinkingBudgetTokens: 1024,
 		}
 		expect(getModeSpecificFields(config, "plan")).toMatchObject({
 			apiProvider: "openrouter",
+			apiModelId: "grok-4.6",
 			openRouterModelId: "anthropic/claude-sonnet-4",
 			openRouterModelInfo: planModelInfo,
-			opencodeModelId: "opencode-plan",
-			nousResearchModelId: "hermes-plan",
 			thinkingBudgetTokens: 4096,
 		})
 		expect(getModeSpecificFields(config, "act")).toMatchObject({
-			apiProvider: "opencode",
+			apiProvider: "xai-auth",
+			apiModelId: "grok-4.7",
 			openRouterModelId: "openai/gpt-4.1",
 			openRouterModelInfo: undefined,
-			opencodeModelId: "opencode-act",
-			nousResearchModelId: "hermes-act",
 			thinkingBudgetTokens: 1024,
 		})
 	})

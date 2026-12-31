@@ -40,7 +40,6 @@ const SECRET_KEY_PROVIDER_PAIRS: ReadonlyArray<readonly [string, string]> = [
 	["minimaxApiKey", "minimax"],
 	["hicapApiKey", "hicap"],
 	["aihubmixApiKey", "aihubmix"],
-	["nousResearchApiKey", "nous-research"],
 	["remoteLiteLlmApiKey", "litellm"],
 	["ocaApiKey", "oca"],
 	["ocaRefreshToken", "oca"],
@@ -52,13 +51,11 @@ export const SECRET_KEY_TO_RUNTIME_PROVIDER: Record<string, string> = Object.fro
 
 export const SECRET_FIELD_KEYS = new Set<string>([
 	...Object.keys(SECRET_KEY_TO_RUNTIME_PROVIDER),
-	"clineApiKey",
 	"meowaccBearerToken",
 	"dietcodeAccountId",
 	"authNonce",
 	"mcpOAuthSecrets",
 	"openAiCodexOauthCredentials",
-	"opencodeOauthCredentials",
 ])
 
 export const PROTO_PROVIDER_TO_RUNTIME_ID: Record<number, string> = {
@@ -101,12 +98,11 @@ export const PROTO_PROVIDER_TO_RUNTIME_ID: Record<number, string> = {
 	[ApiProvider.MINIMAX]: "minimax",
 	[ApiProvider.HICAP]: "hicap",
 	[ApiProvider.AIHUBMIX]: "aihubmix",
-	[ApiProvider.NOUSRESEARCH]: "nous-research",
 	[ApiProvider.OPENAI_CODEX]: "openai-codex",
 	[ApiProvider.CLOUDFLARE]: "cloudflare",
 	[ApiProvider.GOOGLE_PERSONAL]: "gemini",
 	[ApiProvider.CLAUDE_SUBSCRIPTION_DIRECTSDK]: "claude-subscription-directsdk-experimental",
-	[ApiProvider.OPENCODE]: "opencode",
+	[ApiProvider.XAI_AUTH]: "xai-auth",
 }
 
 const PROTO_PROVIDER_TO_WEBVIEW_ID: Record<number, string> = {
@@ -149,12 +145,11 @@ const PROTO_PROVIDER_TO_WEBVIEW_ID: Record<number, string> = {
 	[ApiProvider.MINIMAX]: "minimax",
 	[ApiProvider.HICAP]: "hicap",
 	[ApiProvider.AIHUBMIX]: "aihubmix",
-	[ApiProvider.NOUSRESEARCH]: "nousResearch",
 	[ApiProvider.OPENAI_CODEX]: "openai-codex",
 	[ApiProvider.CLOUDFLARE]: "cloudflare",
 	[ApiProvider.GOOGLE_PERSONAL]: "gemini",
 	[ApiProvider.CLAUDE_SUBSCRIPTION_DIRECTSDK]: "claude-subscription-directsdk-experimental",
-	[ApiProvider.OPENCODE]: "opencode",
+	[ApiProvider.XAI_AUTH]: "xai-auth",
 }
 
 export function normalizeWebviewProviderId(raw: unknown): string | undefined {
@@ -184,12 +179,6 @@ export function resolveSelectedModelId(
 	if (prov === "openrouter") {
 		return pick(`${prefix}OpenRouterModelId`) ?? pick(`${prefix}ApiModelId`)
 	}
-	if (prov === "nousresearch" || prov === "nous-research") {
-		return pick(`${prefix}NousResearchModelId`) ?? pick(`${prefix}ApiModelId`)
-	}
-	if (prov === "opencode") {
-		return pick(`${prefix}OpencodeModelId`) ?? pick(`${prefix}ApiModelId`)
-	}
 	if (prov === "openai") {
 		return pick(`${prefix}OpenAiModelId`) ?? pick(`${prefix}ApiModelId`)
 	}
@@ -202,12 +191,7 @@ export function resolveSelectedModelId(
 	if (prov === "litellm") {
 		return pick(`${prefix}LiteLlmModelId`) ?? pick(`${prefix}ApiModelId`)
 	}
-	return (
-		pick(`${prefix}ApiModelId`) ??
-		pick(`${prefix}OpenRouterModelId`) ??
-		pick(`${prefix}NousResearchModelId`) ??
-		pick(`${prefix}OpencodeModelId`)
-	)
+	return pick(`${prefix}ApiModelId`) ?? pick(`${prefix}OpenRouterModelId`)
 }
 
 export function normalizeProviderId(raw: unknown): string | undefined {
@@ -221,8 +205,29 @@ export function normalizeProviderId(raw: unknown): string | undefined {
 		}
 		const lower = trimmed.toLowerCase()
 		if (lower === "openai-native") return "openai"
-		if (lower === "nousresearch") return "nous-research"
 		if (lower === "claude-code") return "claude-subscription-directsdk-experimental"
+		if (
+			lower === "xai-oauth" ||
+			lower === "xai_oauth" ||
+			lower === "grok-oauth" ||
+			lower === "grok-subscription" ||
+			lower === "supergrok"
+		) {
+			return "xai-auth"
+		}
+		if (
+			lower === "nousresearch" ||
+			lower === "nous-research" ||
+			lower === "nous" ||
+			lower === "opencode" ||
+			lower === "opencode-go" ||
+			lower === "opencode-zen" ||
+			lower === "cline-pass" ||
+			lower === "clinepass" ||
+			lower === "cline"
+		) {
+			return undefined
+		}
 		return lower
 	}
 	return undefined

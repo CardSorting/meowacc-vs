@@ -11,20 +11,20 @@ describe("API provider configuration", () => {
 
 	it.each([
 		["claude-code", "claude-subscription-directsdk-experimental"],
-		["nous-research", "nousResearch"],
-		["opencode-zen", "opencode"],
+		["grok-oauth", "xai-auth"],
+		["supergrok", "xai-auth"],
 	])("recognizes the supported legacy alias %s", (saved, expected) => {
 		const config = { planModeApiProvider: saved } as ApiConfiguration
 		expect(normalizeApiConfiguration(config, "plan").selectedProvider).toBe(expected)
 	})
 
 	it("uses the provider for the requested mode", () => {
-		const config = { planModeApiProvider: "cloudflare", actModeApiProvider: "openai-codex" } as ApiConfiguration
+		const config = { planModeApiProvider: "cloudflare", actModeApiProvider: "xai-auth" } as ApiConfiguration
 		expect(normalizeApiConfiguration(config, "plan").selectedProvider).toBe("cloudflare")
-		expect(normalizeApiConfiguration(config, "act").selectedProvider).toBe("openai-codex")
+		expect(normalizeApiConfiguration(config, "act").selectedProvider).toBe("xai-auth")
 	})
 
-	it.each(["openai", "cline-pass", "clinepass"])(
+	it.each(["openai", "cline-pass", "clinepass", "nousResearch", "nous-research", "opencode", "opencode-zen"])(
 		"rejects unavailable or removed provider %s during configuration validation",
 		(provider) => {
 			const config = { actModeApiProvider: provider, openRouterApiKey: "other-provider-key" } as ApiConfiguration

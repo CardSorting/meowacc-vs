@@ -140,6 +140,7 @@ export async function buildExtensionStateData(input: StateBuilderInput): Promise
 		hasStoredSecret ||
 		hasLocalZeroKey ||
 		Boolean(globalAll.openAiCodexIsAuthenticated) ||
+		Boolean(globalAll.xaiAuthIsAuthenticated) ||
 		Boolean(globalAll.meowaccAuthenticated) ||
 		taskHistory.length > 0
 
@@ -232,5 +233,7 @@ export async function buildExtensionStateData(input: StateBuilderInput): Promise
 		enableParallelToolCalling: Boolean(globalAll.enableParallelToolCalling ?? false),
 		openAiCodexIsAuthenticated: Boolean(globalAll.openAiCodexIsAuthenticated ?? false),
 		openAiCodexAuthInProgress: Boolean(globalAll.openAiCodexAuthInProgress ?? false),
+		xaiAuthIsAuthenticated: Boolean(globalAll.xaiAuthIsAuthenticated ?? false),
+		xaiAuthInProgress: Boolean(globalAll.xaiAuthInProgress ?? false),
 	}
 }

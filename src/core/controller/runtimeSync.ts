@@ -226,19 +226,15 @@ export async function applyRuntimeModelSelectionToStorage(
 		const modelField =
 			prov === "openrouter"
 				? `${prefix}OpenRouterModelId`
-				: prov === "nousresearch" || prov === "nous-research"
-					? `${prefix}NousResearchModelId`
-					: prov === "opencode"
-						? `${prefix}OpencodeModelId`
-						: prov === "openai"
-							? `${prefix}OpenAiModelId`
-							: prov === "ollama"
-								? `${prefix}OllamaModelId`
-								: prov === "lmstudio"
-									? `${prefix}LmStudioModelId`
-									: prov === "litellm"
-										? `${prefix}LiteLlmModelId`
-										: `${prefix}ApiModelId`
+				: prov === "openai"
+					? `${prefix}OpenAiModelId`
+					: prov === "ollama"
+						? `${prefix}OllamaModelId`
+						: prov === "lmstudio"
+							? `${prefix}LmStudioModelId`
+							: prov === "litellm"
+								? `${prefix}LiteLlmModelId`
+								: `${prefix}ApiModelId`
 		if (existing[modelField] !== nextModel) {
 			existing[modelField] = nextModel
 			existing[`${prefix}ApiModelId`] = nextModel

@@ -48,26 +48,35 @@ export class AccountServiceClient extends ProtoBusClient {
     static async refreshClaudeSubscriptionDirectSdkModels(request: proto.dietcode.StringRequest): Promise<proto.dietcode.String> {
 		return this.makeUnaryRequest("refreshClaudeSubscriptionDirectSdkModels", request, proto.dietcode.StringRequest.toJSON, proto.dietcode.String.fromJSON)
 	}
-    static async getOpencodeStatus(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
-		return this.makeUnaryRequest("getOpencodeStatus", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
+    static async getXaiAuthStatus(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
+		return this.makeUnaryRequest("getXaiAuthStatus", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
 	}
-    static async refreshOpencodeModels(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
-		return this.makeUnaryRequest("refreshOpencodeModels", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
+    static async xaiAuthSignIn(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
+		return this.makeUnaryRequest("xaiAuthSignIn", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
 	}
-    static async opencodeSignIn(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
-		return this.makeUnaryRequest("opencodeSignIn", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
+    static async xaiAuthCancelSignIn(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.Empty> {
+		return this.makeUnaryRequest("xaiAuthCancelSignIn", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.Empty.fromJSON)
 	}
-    static async opencodeSignOut(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.Empty> {
-		return this.makeUnaryRequest("opencodeSignOut", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.Empty.fromJSON)
+    static async xaiAuthSignOut(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.Empty> {
+		return this.makeUnaryRequest("xaiAuthSignOut", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.Empty.fromJSON)
 	}
-    static async cancelOpencodeSignIn(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.Empty> {
-		return this.makeUnaryRequest("cancelOpencodeSignIn", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.Empty.fromJSON)
+    static async xaiAuthImportGrokCli(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
+		return this.makeUnaryRequest("xaiAuthImportGrokCli", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
 	}
-    static async getOpencodeOrganizations(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
-		return this.makeUnaryRequest("getOpencodeOrganizations", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
+    static async xaiAuthDeviceStart(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
+		return this.makeUnaryRequest("xaiAuthDeviceStart", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
 	}
-    static async switchOpencodeOrganization(request: proto.dietcode.StringRequest): Promise<proto.dietcode.Empty> {
-		return this.makeUnaryRequest("switchOpencodeOrganization", request, proto.dietcode.StringRequest.toJSON, proto.dietcode.Empty.fromJSON)
+    static async xaiAuthDevicePoll(request: proto.dietcode.StringRequest): Promise<proto.dietcode.String> {
+		return this.makeUnaryRequest("xaiAuthDevicePoll", request, proto.dietcode.StringRequest.toJSON, proto.dietcode.String.fromJSON)
+	}
+    static async xaiAuthCompleteRedirect(request: proto.dietcode.StringRequest): Promise<proto.dietcode.String> {
+		return this.makeUnaryRequest("xaiAuthCompleteRedirect", request, proto.dietcode.StringRequest.toJSON, proto.dietcode.String.fromJSON)
+	}
+    static async refreshXaiAuthModels(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
+		return this.makeUnaryRequest("refreshXaiAuthModels", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
+	}
+    static async getXaiAuthUsage(request: proto.dietcode.EmptyRequest): Promise<proto.dietcode.String> {
+		return this.makeUnaryRequest("getXaiAuthUsage", request, proto.dietcode.EmptyRequest.toJSON, proto.dietcode.String.fromJSON)
 	}
 }
 export class BrowserServiceClient extends ProtoBusClient {

@@ -54,14 +54,17 @@ service AccountService {
   rpc getClaudeSubscriptionDirectSdkStatus(StringRequest) returns (String);
   rpc refreshClaudeSubscriptionDirectSdkModels(StringRequest) returns (String);
 
-  // Check OpenCode account status and refresh account models
-  rpc getOpencodeStatus(EmptyRequest) returns (String);
-  rpc refreshOpencodeModels(EmptyRequest) returns (String);
-  rpc opencodeSignIn(EmptyRequest) returns (String);
-  rpc opencodeSignOut(EmptyRequest) returns (Empty);
-  rpc cancelOpencodeSignIn(EmptyRequest) returns (Empty);
-  rpc getOpencodeOrganizations(EmptyRequest) returns (String);
-  rpc switchOpencodeOrganization(StringRequest) returns (Empty);
+  // xAI Grok OAuth (SuperGrok / Grok CLI OAuth) authentication & usage
+  rpc getXaiAuthStatus(EmptyRequest) returns (String);
+  rpc xaiAuthSignIn(EmptyRequest) returns (String);
+  rpc xaiAuthCancelSignIn(EmptyRequest) returns (Empty);
+  rpc xaiAuthSignOut(EmptyRequest) returns (Empty);
+  rpc xaiAuthImportGrokCli(EmptyRequest) returns (String);
+  rpc xaiAuthDeviceStart(EmptyRequest) returns (String);
+  rpc xaiAuthDevicePoll(StringRequest) returns (String);
+  rpc xaiAuthCompleteRedirect(StringRequest) returns (String);
+  rpc refreshXaiAuthModels(EmptyRequest) returns (String);
+  rpc getXaiAuthUsage(EmptyRequest) returns (String);
 }
 
 message AuthState {

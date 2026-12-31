@@ -51,7 +51,13 @@ export function getRetiredProviderNotice(provider: string | undefined): string |
 		return "Provider 'codex-cli' is retired. Use 'openai-codex' (ChatGPT OAuth) or 'openai' instead."
 	}
 	if (p === "cline-pass" || p === "clinepass" || p === "cline") {
-		return "Provider 'cline-pass' has been removed. Switch to OpenRouter, OpenAI Codex, Claude Code, or another supported provider."
+		return "Provider 'cline-pass' has been removed. Switch to xAI Grok (OAuth), OpenRouter, OpenAI Codex, Claude Code, or Cloudflare Workers AI."
+	}
+	if (p === "nousresearch" || p === "nous-research" || p === "nous" || p === "nous-portal") {
+		return "Provider 'nous-research' has been removed. Switch to xAI Grok (OAuth), OpenRouter, OpenAI Codex, Claude Code, or Cloudflare Workers AI."
+	}
+	if (p === "opencode" || p === "opencode-go" || p === "opencode-zen" || p === "opencode-console") {
+		return "Provider 'opencode' has been removed. Switch to xAI Grok (OAuth), OpenRouter, OpenAI Codex, Claude Code, or Cloudflare Workers AI."
 	}
 	return null
 }

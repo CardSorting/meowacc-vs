@@ -188,22 +188,22 @@ describe("MEOWACC-VS Full-Stack ProtoBus Roundtrip", () => {
 			UpdateApiConfigurationPartialRequest.create({
 				apiConfiguration: {
 					openAiApiKey: "sk-test-secret-12345",
-					actModeApiProvider: ApiProvider.NOUSRESEARCH,
-					actModeNousResearchModelId: "hermes-3",
+					actModeApiProvider: ApiProvider.XAI_AUTH,
+					actModeApiModelId: "grok-4.6",
 				},
-				updateMask: ["openAiApiKey", "actModeApiProvider", "actModeNousResearchModelId"],
+				updateMask: ["openAiApiKey", "actModeApiProvider", "actModeApiModelId"],
 			}),
 		)
 
 		expect(harness.storage.secrets.get("openAiApiKey")).toBe("sk-test-secret-12345")
 		const extState = await harness.controller.getExtensionState()
-		expect(extState.apiConfiguration.actModeApiProvider).toBe("nousResearch")
+		expect(extState.apiConfiguration.actModeApiProvider).toBe("xai-auth")
 		const globalJson = fs.readFileSync(path.join(harness.storage.dataDir, "globalState.json"), "utf8")
 		expect(globalJson).not.toContain("sk-test-secret-12345")
 		expect(mockRt.calls.some((c) => c.method === "provider.saveKey" && c.params.provider === "openai")).toBe(true)
 		expect(
 			mockRt.calls.some(
-				(c) => c.method === "models.select" && c.params.provider === "nous-research" && c.params.model === "hermes-3",
+				(c) => c.method === "models.select" && c.params.provider === "xai-auth" && c.params.model === "grok-4.6",
 			),
 		).toBe(true)
 	})

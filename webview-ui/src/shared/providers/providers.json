@@ -9,16 +9,12 @@
 			"label": "OpenAI Codex (ChatGPT subscription)"
 		},
 		{
+			"value": "xai-auth",
+			"label": "xAI Grok (OAuth)"
+		},
+		{
 			"value": "claude-subscription-directsdk-experimental",
 			"label": "Claude Code (Subscription)"
-		},
-		{
-			"value": "nousResearch",
-			"label": "NousResearch"
-		},
-		{
-			"value": "opencode",
-			"label": "OpenCode (Console Login)"
 		},
 		{
 			"value": "cloudflare",

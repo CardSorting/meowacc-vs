@@ -181,6 +181,6 @@ export interface ExtensionStateData {
 	enableParallelToolCalling: boolean
 	openAiCodexIsAuthenticated?: boolean
 	openAiCodexAuthInProgress?: boolean
-	opencodeIsAuthenticated?: boolean
-	opencodeAuthInProgress?: boolean
+	xaiAuthIsAuthenticated?: boolean
+	xaiAuthInProgress?: boolean
 }

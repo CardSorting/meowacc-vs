@@ -9,10 +9,9 @@ import { useExtensionState } from "@/context/ExtensionStateContext"
 import { ProviderSelector } from "./ProviderSelector"
 import { ClaudeSubscriptionDirectSdkProvider } from "./providers/ClaudeSubscriptionDirectSdkProvider"
 import { CloudflareProvider } from "./providers/CloudflareProvider"
-import { NousResearchProvider } from "./providers/NousresearchProvider"
 import { OpenAiCodexProvider } from "./providers/OpenAiCodexProvider"
-import { OpencodeProvider } from "./providers/OpencodeProvider"
 import { OpenRouterProvider } from "./providers/OpenRouterProvider"
+import { XaiAuthProvider } from "./providers/XaiAuthProvider"
 import { filterSettingsProviders } from "./utils/providerRegistry"
 import { getUnsupportedProvider, normalizeApiConfiguration } from "./utils/providerUtils"
 import { useApiConfigurationHandlers } from "./utils/useApiConfigurationHandlers"
@@ -32,8 +31,8 @@ const ApiOptions = ({ showModelOptions, apiErrorMessage, modelIdErrorMessage, is
 		remoteConfigSettings,
 		openAiCodexIsAuthenticated,
 		openAiCodexAuthInProgress,
-		opencodeIsAuthenticated,
-		opencodeAuthInProgress,
+		xaiAuthIsAuthenticated,
+		xaiAuthInProgress,
 	} = useExtensionState()
 
 	const { selectedProvider } = normalizeApiConfiguration(apiConfiguration, currentMode)
@@ -56,10 +55,10 @@ const ApiOptions = ({ showModelOptions, apiErrorMessage, modelIdErrorMessage, is
 		() => ({
 			openAiCodexIsAuthenticated,
 			openAiCodexAuthInProgress,
-			opencodeIsAuthenticated,
-			opencodeAuthInProgress,
+			xaiAuthIsAuthenticated,
+			xaiAuthInProgress,
 		}),
-		[openAiCodexAuthInProgress, openAiCodexIsAuthenticated, opencodeAuthInProgress, opencodeIsAuthenticated],
+		[openAiCodexAuthInProgress, openAiCodexIsAuthenticated, xaiAuthInProgress, xaiAuthIsAuthenticated],
 	)
 
 	const displayedProviderLabel = useMemo(() => {
@@ -147,6 +146,9 @@ const ApiOptions = ({ showModelOptions, apiErrorMessage, modelIdErrorMessage, is
 					{selectedProvider === "openai-codex" && (
 						<OpenAiCodexProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
 					)}
+					{selectedProvider === "xai-auth" && (
+						<XaiAuthProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
+					)}
 					{selectedProvider === "claude-subscription-directsdk-experimental" && (
 						<ClaudeSubscriptionDirectSdkProvider
 							currentMode={currentMode}
@@ -156,12 +158,6 @@ const ApiOptions = ({ showModelOptions, apiErrorMessage, modelIdErrorMessage, is
 					)}
 					{selectedProvider === "openrouter" && (
 						<OpenRouterProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
-					)}
-					{selectedProvider === "nousResearch" && (
-						<NousResearchProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
-					)}
-					{selectedProvider === "opencode" && (
-						<OpencodeProvider currentMode={currentMode} isPopup={isPopup} showModelOptions={showModelOptions} />
 					)}
 				</div>
 			)}

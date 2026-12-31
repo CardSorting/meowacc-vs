@@ -14,11 +14,10 @@ vi.mock("@vscode/webview-ui-toolkit/react", () => ({
 	VSCodeTextField: ({ children: _children, ...props }: InputHTMLAttributes<HTMLInputElement>) => <input {...props} />,
 }))
 vi.mock("../providers/OpenAiCodexProvider", () => ({ OpenAiCodexProvider: () => null }))
+vi.mock("../providers/XaiAuthProvider", () => ({ XaiAuthProvider: () => null }))
 vi.mock("../providers/OpenRouterProvider", () => ({ OpenRouterProvider: () => null }))
 vi.mock("../providers/ClaudeSubscriptionDirectSdkProvider", () => ({ ClaudeSubscriptionDirectSdkProvider: () => null }))
 vi.mock("../providers/CloudflareProvider", () => ({ CloudflareProvider: () => null }))
-vi.mock("../providers/NousresearchProvider", () => ({ NousResearchProvider: () => null }))
-vi.mock("../providers/OpencodeProvider", () => ({ OpencodeProvider: () => null }))
 
 function renderApiOptions(props: Partial<Parameters<typeof ApiOptions>[0]> = {}) {
 	return render(
@@ -36,7 +35,7 @@ describe("API provider selection", () => {
 		vi.mocked(useExtensionState).mockReturnValue({
 			apiConfiguration: { actModeApiProvider: "openai-codex" },
 			openAiCodexIsAuthenticated: false,
-			opencodeIsAuthenticated: false,
+			xaiAuthIsAuthenticated: false,
 		} as unknown as ReturnType<typeof useExtensionState>)
 		vi.mocked(useApiConfigurationHandlers).mockReturnValue({ handleModeFieldChange } as unknown as ReturnType<
 			typeof useApiConfigurationHandlers
@@ -53,11 +52,17 @@ describe("API provider selection", () => {
 		expect(handleModeFieldChange).not.toHaveBeenCalled()
 	})
 
-	it("does not expose removed cline-pass provider in dropdown or quick-switch grid", () => {
+	it("does not expose removed cline-pass, nousResearch, or opencode providers", () => {
 		renderApiOptions()
 		expect(screen.queryByTestId("provider-card-cline-pass")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("provider-card-nousResearch")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("provider-card-opencode")).not.toBeInTheDocument()
+		expect(screen.getByTestId("provider-card-xai-auth")).toBeInTheDocument()
 		fireEvent.focus(screen.getByRole("combobox"))
 		expect(screen.queryByTestId("provider-option-cline-pass")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("provider-option-nousResearch")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("provider-option-opencode")).not.toBeInTheDocument()
+		expect(screen.getByTestId("provider-option-xai-auth")).toBeInTheDocument()
 	})
 
 	it("shows live provider readiness counts and allows 1-click switching from quick-switch cards", async () => {
@@ -67,18 +72,18 @@ describe("API provider selection", () => {
 				openRouterApiKey: "test-or-key",
 			},
 			openAiCodexIsAuthenticated: true,
-			opencodeIsAuthenticated: false,
+			xaiAuthIsAuthenticated: false,
 		} as unknown as ReturnType<typeof useExtensionState>)
 
 		renderApiOptions()
-		expect(screen.getByTestId("provider-ready-count")).toHaveTextContent("2 of 6 ready")
+		expect(screen.getByTestId("provider-ready-count")).toHaveTextContent("2 of 5 ready")
 		expect(screen.getByTestId("provider-card-openai-codex")).toHaveAttribute("aria-checked", "true")
 		expect(screen.getByTestId("provider-card-openrouter")).toHaveTextContent("Key set")
 
-		await act(async () => fireEvent.click(screen.getByTestId("provider-card-openrouter")))
+		await act(async () => fireEvent.click(screen.getByTestId("provider-card-xai-auth")))
 		expect(handleModeFieldChange).toHaveBeenCalledWith(
 			{ plan: "planModeApiProvider", act: "actModeApiProvider" },
-			"openrouter",
+			"xai-auth",
 			"act",
 		)
 	})
@@ -87,8 +92,8 @@ describe("API provider selection", () => {
 		renderApiOptions()
 		const input = screen.getByRole("combobox")
 		fireEvent.focus(input)
-		fireEvent.input(input, { target: { value: "workers" } })
-		expect(screen.getByTestId("provider-option-cloudflare")).toBeInTheDocument()
+		fireEvent.input(input, { target: { value: "supergrok" } })
+		expect(screen.getByTestId("provider-option-xai-auth")).toBeInTheDocument()
 		expect(screen.queryByTestId("provider-option-openrouter")).not.toBeInTheDocument()
 	})
 
@@ -140,7 +145,7 @@ describe("API provider selection", () => {
 		expect(screen.getByRole("option", { name: "No providers found." })).toHaveAttribute("aria-disabled", "true")
 	})
 
-	it.each(["requesty", "together", "fireworks", "openai", "nebius", "cline-pass"])(
+	it.each(["requesty", "together", "fireworks", "openai", "nebius", "cline-pass", "nousResearch", "opencode"])(
 		"identifies unavailable saved provider %s and offers 1-click fallback recovery",
 		async (provider) => {
 			vi.mocked(useExtensionState).mockReturnValue({
@@ -162,12 +167,14 @@ describe("API provider selection", () => {
 
 	it("normalizes remote-configured provider aliases and excludes removed providers", () => {
 		vi.mocked(useExtensionState).mockReturnValue({
-			apiConfiguration: { actModeApiProvider: "nousResearch" },
-			remoteConfigSettings: { remoteConfiguredProviders: ["nous-research", "cline-pass"] },
+			apiConfiguration: { actModeApiProvider: "xai-auth" },
+			remoteConfigSettings: { remoteConfiguredProviders: ["grok-oauth", "nous-research", "cline-pass", "opencode"] },
 		} as unknown as ReturnType<typeof useExtensionState>)
 		renderApiOptions()
-		expect(screen.getByTestId("provider-card-nousResearch")).toBeInTheDocument()
+		expect(screen.getByTestId("provider-card-xai-auth")).toBeInTheDocument()
 		expect(screen.queryByTestId("provider-card-openrouter")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("provider-card-cline-pass")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("provider-card-nousResearch")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("provider-card-opencode")).not.toBeInTheDocument()
 	})
 })

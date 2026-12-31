@@ -12,8 +12,8 @@ export interface ProviderReadiness {
 export interface ProviderAuthSnapshot {
 	openAiCodexIsAuthenticated?: boolean
 	openAiCodexAuthInProgress?: boolean
-	opencodeIsAuthenticated?: boolean
-	opencodeAuthInProgress?: boolean
+	xaiAuthIsAuthenticated?: boolean
+	xaiAuthInProgress?: boolean
 }
 
 export interface SettingsProviderEntry {
@@ -29,15 +29,12 @@ const PROVIDER_ALIASES: Readonly<Record<string, ApiProvider>> = {
 	"claude-subscription-directsdk-experimental": "claude-subscription-directsdk-experimental",
 	openrouter: "openrouter",
 	"openai-codex": "openai-codex",
-	nous: "nousResearch",
-	nousresearch: "nousResearch",
-	"nous-research": "nousResearch",
-	nous_research: "nousResearch",
-	"nous-portal": "nousResearch",
-	opencode: "opencode",
-	"opencode-go": "opencode",
-	"opencode-zen": "opencode",
-	"opencode-console": "opencode",
+	"xai-auth": "xai-auth",
+	"xai-oauth": "xai-auth",
+	xai_oauth: "xai-auth",
+	"grok-oauth": "xai-auth",
+	"grok-subscription": "xai-auth",
+	supergrok: "xai-auth",
 	cloudflare: "cloudflare",
 }
 
@@ -54,20 +51,15 @@ const PROVIDER_METADATA: Readonly<
 		authMethod: "ChatGPT OAuth",
 		keywords: "openai codex chatgpt plus pro team subscription oauth browser",
 	},
+	"xai-auth": {
+		shortLabel: "xAI Grok",
+		authMethod: "Grok OAuth",
+		keywords: "xai grok supergrok oauth subscription browser device code cli",
+	},
 	"claude-subscription-directsdk-experimental": {
 		shortLabel: "Claude Code",
 		authMethod: "Subscription CLI",
 		keywords: "claude anthropic subscription direct sdk local cli",
-	},
-	nousResearch: {
-		shortLabel: "NousResearch",
-		authMethod: "API Key",
-		keywords: "nous research portal hermes key",
-	},
-	opencode: {
-		shortLabel: "OpenCode",
-		authMethod: "Console OAuth",
-		keywords: "opencode console login free zen go oauth device",
 	},
 	cloudflare: {
 		shortLabel: "Cloudflare AI",
@@ -120,20 +112,16 @@ export function resolveProviderReadiness(
 			return auth.openAiCodexIsAuthenticated
 				? { state: "ready", label: "Connected" }
 				: { state: "needs_setup", label: "Sign in" }
+		case "xai-auth":
+			if (auth.xaiAuthInProgress) return { state: "connecting", label: "Signing in…" }
+			return auth.xaiAuthIsAuthenticated
+				? { state: "ready", label: "Connected" }
+				: { state: "needs_setup", label: "Sign in" }
 		case "claude-subscription-directsdk-experimental":
 			return apiConfiguration?.claudeSubscriptionDirectSdkCommand?.trim() ||
 				apiConfiguration?.claudeSubscriptionDirectSdkPythonPath?.trim()
 				? { state: "ready", label: "Configured" }
 				: { state: "needs_setup", label: "Local CLI" }
-		case "nousResearch":
-			return apiConfiguration?.nousResearchApiKey?.trim()
-				? { state: "ready", label: "Key set" }
-				: { state: "needs_setup", label: "Needs key" }
-		case "opencode":
-			if (auth.opencodeAuthInProgress) return { state: "connecting", label: "Signing in…" }
-			return auth.opencodeIsAuthenticated
-				? { state: "ready", label: "Connected" }
-				: { state: "needs_setup", label: "Sign in" }
 		case "cloudflare":
 			return apiConfiguration?.cloudflareAccountId?.trim() && apiConfiguration?.cloudflareApiToken?.trim()
 				? { state: "ready", label: "Token set" }
