@@ -10,4 +10,5 @@ webview-ui/.vite-port
 webview-ui/coverage/
 webview-ui/src/shared/proto/
 *.vsix
+releases/
 .DS_Store
