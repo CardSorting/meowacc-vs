@@ -11,4 +11,7 @@ webview-ui/coverage/
 webview-ui/src/shared/proto/
 *.vsix
 releases/
+.meow-sweep-trash-*
+.heav3ns-sweep-trash-*
+.meow-joy-archive/**/.archive.lock
 .DS_Store

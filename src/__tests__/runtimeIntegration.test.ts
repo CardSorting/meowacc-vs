@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 describe("HEAV3NS-MICRO real stdio runtime integration", () => {
 	let tempDir: string | undefined
+	let storageDir: string | undefined
 	let controller: Controller | undefined
 
 	afterEach(async () => {
@@ -27,6 +28,10 @@ describe("HEAV3NS-MICRO real stdio runtime integration", () => {
 			fs.rmSync(tempDir, { recursive: true, force: true })
 			tempDir = undefined
 		}
+		if (storageDir) {
+			fs.rmSync(storageDir, { recursive: true, force: true })
+			storageDir = undefined
+		}
 	})
 
 	it("exercises full parity RPCs against bin/heav3ns-micro --stdio and shuts down gracefully", async () => {
@@ -36,6 +41,7 @@ describe("HEAV3NS-MICRO real stdio runtime integration", () => {
 		expect(fs.existsSync(binaryPath!)).toBe(true)
 
 		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "meowacc-rt-test-"))
+		storageDir = fs.mkdtempSync(path.join(os.tmpdir(), "meowacc-rt-storage-"))
 		execFileSync("git", ["init", "-b", "main"], { cwd: tempDir, stdio: "ignore" })
 		execFileSync("git", ["config", "user.email", "test@meowacc.dev"], { cwd: tempDir, stdio: "ignore" })
 		execFileSync("git", ["config", "user.name", "MEOWACC Test"], { cwd: tempDir, stdio: "ignore" })
@@ -53,10 +59,10 @@ describe("HEAV3NS-MICRO real stdio runtime integration", () => {
 			}),
 			logToChannel: () => {},
 			extensionFsPath: repoRoot,
-			globalStorageFsPath: tempDir,
+			globalStorageFsPath: storageDir,
 		})
 
-		const storage = createStorageContext({ baseDir: tempDir, workspacePath: tempDir })
+		const storage = createStorageContext({ baseDir: storageDir, workspacePath: tempDir })
 		const runtime = new Heav3nsRuntimeClient({
 			binaryPath: binaryPath!,
 			workspacePath: tempDir,
@@ -207,6 +213,27 @@ describe("HEAV3NS-MICRO real stdio runtime integration", () => {
 			create: true,
 		})
 		expect(checkoutRes.ok).toBe(true)
+
+		// Verify Pass 1-8 hardened hygiene.audit & hygiene.sweep never pollute git status with untracked files
+		fs.mkdirSync(path.join(tempDir, "target", "debug"), { recursive: true })
+		fs.writeFileSync(path.join(tempDir, "Cargo.toml"), "[package]\nname = \"demo\"\n", "utf8")
+		fs.writeFileSync(path.join(tempDir, ".gitignore"), "/target\n", "utf8")
+		fs.writeFileSync(path.join(tempDir, "target", "debug", "stale.rlib"), "x".repeat(4096), "utf8")
+		execFileSync("git", ["add", "Cargo.toml", ".gitignore"], { cwd: tempDir, stdio: "ignore" })
+		execFileSync("git", ["commit", "-m", "chore: add cargo manifest"], { cwd: tempDir, stdio: "ignore" })
+
+		const hygieneAudit = await runtime.request<{ report?: { mode?: string } }>("hygiene.audit", {})
+		expect(hygieneAudit).toBeDefined()
+		const hygieneSweep = await runtime.request<{ report?: { reclaimedBytes?: number } }>("hygiene.sweep", {
+			force: true,
+		})
+		expect(hygieneSweep).toBeDefined()
+		expect(fs.existsSync(path.join(tempDir, "target"))).toBe(false)
+		const gitPorcelainAfterSweep = execFileSync("git", ["status", "--porcelain"], {
+			cwd: tempDir,
+			encoding: "utf8",
+		}).trim()
+		expect(gitPorcelainAfterSweep).toBe("")
 
 		// Full pillar parity: Computer Use, Browser DOM, Spatial Engine, Skill Forge, State Integrity, Swarm Stream, Task Deferral, GitHub Status & Git Log
 		const [

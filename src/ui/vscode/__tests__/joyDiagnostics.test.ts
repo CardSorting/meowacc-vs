@@ -166,6 +166,24 @@ describe("Native MEOW-JOY VS Code Integration", () => {
 		).toBeNull()
 		expect(
 			shouldCheckSavedDocument(
+				{ uri: { scheme: "file", fsPath: "/ws/.meow-sweep-trash-123/src/a.ts" } } as vscode.TextDocument,
+				"/ws",
+			),
+		).toBeNull()
+		expect(
+			shouldCheckSavedDocument(
+				{ uri: { scheme: "file", fsPath: "/ws/.heav3ns-sweep-trash-9/src/b.ts" } } as vscode.TextDocument,
+				"/ws",
+			),
+		).toBeNull()
+		expect(
+			shouldCheckSavedDocument(
+				{ uri: { scheme: "file", fsPath: "/ws/.meow-joy-archive/docs-visuals/a.md" } } as vscode.TextDocument,
+				"/ws",
+			),
+		).toBeNull()
+		expect(
+			shouldCheckSavedDocument(
 				{ uri: { scheme: "untitled", fsPath: "Untitled-1" } } as vscode.TextDocument,
 				"/ws",
 			),

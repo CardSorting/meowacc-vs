@@ -61,8 +61,15 @@ const skipDirs = new Set([
 
 function walkMarkdown(dir, files = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
-      if (skipDirs.has(entry.name)) continue;
+      if (
+        skipDirs.has(entry.name) ||
+        entry.name.startsWith(".meow-sweep-trash-") ||
+        entry.name.startsWith(".heav3ns-sweep-trash-")
+      ) {
+        continue;
+      }
       walkMarkdown(path.join(dir, entry.name), files);
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
       files.push(path.join(dir, entry.name));

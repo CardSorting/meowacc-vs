@@ -26,6 +26,7 @@ import {
 
 const OBJECT_EXT = ".chat"
 const OBJECT_BAK_EXT = ".chat.bak"
+const MAX_SHARD_DISK_BYTES = 64 * 1024 * 1024
 
 export interface ChatHistoryDoctorOptions {
 	/** When true, repairs corrupt primaries from `.bak`, resurrects wiped indexes, and sweeps orphans/temps. */
@@ -62,15 +63,19 @@ interface ChatHistoryDoctorContext {
 
 async function decodeValidShard(
 	filePath: string,
-): Promise<{ messages: DietCodeMessage[]; diskBytes: number } | undefined> {
+): Promise<{ messages: DietCodeMessage[]; diskBytes: number; rawBytes: Buffer } | undefined> {
 	try {
+		const st = await fs.promises.lstat(filePath)
+		if (!st.isFile() || st.isSymbolicLink() || st.size > MAX_SHARD_DISK_BYTES) {
+			return undefined
+		}
 		const bytes = await fs.promises.readFile(filePath)
 		const decoded = await decodeShardEnvelope(bytes)
 		const parsed = JSON.parse(decoded.raw.toString("utf8")) as unknown
 		if (!Array.isArray(parsed)) {
 			return undefined
 		}
-		return { messages: parsed as DietCodeMessage[], diskBytes: bytes.length }
+		return { messages: parsed as DietCodeMessage[], diskBytes: bytes.length, rawBytes: bytes }
 	} catch {
 		return undefined
 	}
@@ -281,8 +286,9 @@ export async function runChatHistoryDoctor(
 			ctx.onShardQuarantined(item.id)
 		}
 
-		if (backupExists && Boolean(await decodeValidShard(backupPath))) {
-			const backupBytes = await fs.promises.readFile(backupPath)
+		const validBackup = backupExists ? await decodeValidShard(backupPath) : undefined
+		if (validBackup) {
+			const backupBytes = validBackup.rawBytes
 			await atomicWriteFile(primaryPath, backupBytes)
 			ctx.onShardHealed(item.id, backupBytes.length)
 			healedFromBackup.push(item.id)

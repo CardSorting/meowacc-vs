@@ -6,7 +6,15 @@ import * as vscode from "vscode"
 import { ExtensionRegistryInfo } from "@plumbing/registry"
 
 export const JOY_DIAGNOSTIC_SOURCE = "MEOW-JOY"
-const SKIP_SAVE_SEGMENTS = new Set(["node_modules", ".git", "dist", "target", "build", ".venv"])
+const SKIP_SAVE_SEGMENTS = new Set(["node_modules", ".git", "dist", "target", "build", ".venv", ".meow-joy-archive"])
+
+function isSkippedSaveSegment(segment: string): boolean {
+	return (
+		SKIP_SAVE_SEGMENTS.has(segment) ||
+		segment.startsWith(".meow-sweep-trash-") ||
+		segment.startsWith(".heav3ns-sweep-trash-")
+	)
+}
 
 function toDiagnosticSeverity(rawSeverity: string | undefined): vscode.DiagnosticSeverity {
 	const sev = (rawSeverity ?? "").toLowerCase()
@@ -132,7 +140,7 @@ export function shouldCheckSavedDocument(doc: vscode.TextDocument, workspacePath
 	const rel = path.relative(workspacePath, doc.uri.fsPath)
 	if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null
 	const segments = rel.split(path.sep)
-	if (segments.some((s) => SKIP_SAVE_SEGMENTS.has(s))) return null
+	if (segments.some(isSkippedSaveSegment)) return null
 	return rel.split(path.sep).join("/")
 }
 
