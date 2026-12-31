@@ -1,6 +1,7 @@
 /** [LAYER: CORE] */
 import { getHostProvider } from "@domain/interfaces/index"
 import * as path from "node:path"
+import { resolvePreferredLanguage } from "@plumbing/locale"
 import { ExtensionRegistryInfo } from "@plumbing/registry"
 import type { DietCodeMessage, ExtensionStateData, HistoryItem, WorkspaceRootInfo } from "@domain/messages-dietcode"
 import {
@@ -159,7 +160,7 @@ export async function buildExtensionStateData(input: StateBuilderInput): Promise
 		apiConfiguration,
 		autoApprovalSettings: autoApproval,
 		browserSettings,
-		preferredLanguage: String(globalAll.preferredLanguage ?? "English"),
+		preferredLanguage: resolvePreferredLanguage(globalAll.preferredLanguage),
 		mode: globalAll.mode === "plan" ? "plan" : "act",
 		dietcodeMessages,
 		currentTaskItem,

@@ -1,28 +1,69 @@
 /** [LAYER: UI] */
 import { VSCodeDropdown, VSCodeOption } from "@vscode/webview-ui-toolkit/react"
-import React from "react"
+import React, { useMemo } from "react"
 import { useExtensionState } from "@/context/ExtensionStateContext"
 import { updateSetting } from "./utils/settingsHandlers"
 
+const LOCALE_PREFIX_TO_LANGUAGE: ReadonlyArray<readonly [string, string]> = [
+	["zh-tw", "Traditional Chinese - 繁體中文"],
+	["zh-hk", "Traditional Chinese - 繁體中文"],
+	["zh-mo", "Traditional Chinese - 繁體中文"],
+	["zh-hant", "Traditional Chinese - 繁體中文"],
+	["zh", "Simplified Chinese - 简体中文"],
+	["pt-pt", "Portuguese - Português (Portugal)"],
+	["pt", "Portuguese - Português (Brasil)"],
+	["ar", "Arabic - العربية"],
+	["cs", "Czech - Čeština"],
+	["fr", "French - Français"],
+	["de", "German - Deutsch"],
+	["hi", "Hindi - हिन्दी"],
+	["hu", "Hungarian - Magyar"],
+	["it", "Italian - Italiano"],
+	["ja", "Japanese - 日本語"],
+	["ko", "Korean - 한국어"],
+	["pl", "Polish - Polski"],
+	["ru", "Russian - Русский"],
+	["es", "Spanish - Español"],
+	["tr", "Turkish - Türkçe"],
+	["en", "English"],
+]
+
+function detectBrowserLanguageLabel(): string {
+	const raw =
+		(typeof navigator !== "undefined" && (navigator.languages?.[0] || navigator.language)) ||
+		Intl.DateTimeFormat().resolvedOptions().locale ||
+		"en"
+	const normalized = raw.trim().replace(/_/g, "-").toLowerCase()
+	for (const [prefix, label] of LOCALE_PREFIX_TO_LANGUAGE) {
+		if (normalized === prefix || normalized.startsWith(`${prefix}-`)) {
+			return label
+		}
+	}
+	return "English"
+}
+
 const PreferredLanguageSetting: React.FC = () => {
 	const { preferredLanguage } = useExtensionState()
+	const detectedLanguage = useMemo(() => detectBrowserLanguageLabel(), [])
+	const currentValue = !preferredLanguage || preferredLanguage === "auto" ? "auto" : preferredLanguage
 
 	const handleLanguageChange = (newLanguage: string) => {
 		updateSetting("preferredLanguage", newLanguage)
 	}
 
 	return (
-		<div style={{}}>
-			<label className="block mb-1 text-base font-medium" htmlFor="preferred-language-dropdown">
+		<div>
+			<label className="block mb-1 text-xs font-medium text-foreground" htmlFor="preferred-language-dropdown">
 				Preferred Language
 			</label>
 			<VSCodeDropdown
-				currentValue={preferredLanguage || "English"}
+				currentValue={currentValue}
 				id="preferred-language-dropdown"
 				onChange={(e: any) => {
 					handleLanguageChange(e.target.value)
 				}}
 				style={{ width: "100%" }}>
+				<VSCodeOption value="auto">Auto (Match device — {detectedLanguage})</VSCodeOption>
 				<VSCodeOption value="English">English</VSCodeOption>
 				<VSCodeOption value="Arabic - العربية">Arabic - العربية</VSCodeOption>
 				<VSCodeOption value="Portuguese - Português (Brasil)">Portuguese - Português (Brasil)</VSCodeOption>
@@ -42,7 +83,9 @@ const PreferredLanguageSetting: React.FC = () => {
 				<VSCodeOption value="Traditional Chinese - 繁體中文">Traditional Chinese - 繁體中文</VSCodeOption>
 				<VSCodeOption value="Turkish - Türkçe">Turkish - Türkçe</VSCodeOption>
 			</VSCodeDropdown>
-			<p className="text-sm text-description mt-1">The language LUMI uses when chatting with you.</p>
+			<p className="text-xs text-description mt-1">
+				Automatically follows your device language ({detectedLanguage}), or choose an override.
+			</p>
 		</div>
 	)
 }
